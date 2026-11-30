@@ -159,35 +159,43 @@ class FxaAuthRepository(
             put("scope", OAUTH_SCOPE)
         }
 
+        // 3.8.24: the refresh is the step that blocks Foxy connect. From the
+        // phone's exit IP Mozilla answers the direct refresh with a bare 406,
+        // and running the challenge solvers first (WebView + up to 4 HTTP
+        // solves, each up to 30 s) kept the app on "connecting" for minutes
+        // before the server proxy was ever tried (log 7mc6npnt: one 406, a
+        // failed WebView solve, then silence until the user gave up). So the
+        // direct refresh is now a single attempt with no solver loop, and the
+        // server proxy is used right away on a 406 or on a network failure.
+        // Login, 2FA and the fxa-credentials mint keep the full solver loop.
+        suspend fun refreshThroughProxy(reason: String): JSONObject {
+            AppLogger.i(TAG, "direct refresh $reason; trying server proxy")
+            return try {
+                refreshViaProxy(body).also { AppLogger.i(TAG, "refresh via server proxy succeeded") }
+            } catch (proxyFailure: FxaApiError) {
+                AppLogger.w(TAG, "refresh via server proxy failed", proxyFailure)
+                throw FxaRefreshFailure(
+                    proxyFailure.message ?: "FxA rejected the refresh token",
+                    permanent = proxyFailure.isPermanentRefreshRejection(),
+                    cause = proxyFailure,
+                )
+            } catch (proxyFailure: CancellationException) {
+                throw proxyFailure
+            } catch (proxyFailure: Exception) {
+                AppLogger.w(TAG, "refresh via server proxy failed", proxyFailure)
+                throw FxaRefreshFailure(
+                    proxyFailure.message ?: "Could not reach the refresh proxy",
+                    permanent = false,
+                    cause = proxyFailure,
+                )
+            }
+        }
+
         val tokenData = try {
-            fxaDo("POST", "/oauth/token", baseUrl = FXA_OAUTH_SERVER, jsonBody = body)
+            fxaDo("POST", "/oauth/token", baseUrl = FXA_OAUTH_SERVER, jsonBody = body, maxAttempts = 1)
         } catch (rejected: FxaApiError) {
-            // 3.8.18: the direct refresh already ran the challenge solvers
-            // inside fxaDo and still got 406 — Mozilla's bot wall is blocking
-            // the phone's exit IP, not our code. Only in that case, fall back
-            // to the server-side proxy (same body, same headers, plus the
-            // proxy secret) and treat its response exactly like a direct one.
             if (rejected.statusCode == 406) {
-                AppLogger.i(TAG, "direct refresh got HTTP 406 after solver attempts; trying server proxy")
-                try {
-                    refreshViaProxy(body).also { AppLogger.i(TAG, "refresh via server proxy succeeded") }
-                } catch (proxyFailure: FxaApiError) {
-                    AppLogger.w(TAG, "refresh via server proxy failed", proxyFailure)
-                    throw FxaRefreshFailure(
-                        proxyFailure.message ?: "FxA rejected the refresh token",
-                        permanent = proxyFailure.isPermanentRefreshRejection(),
-                        cause = proxyFailure,
-                    )
-                } catch (proxyFailure: CancellationException) {
-                    throw proxyFailure
-                } catch (proxyFailure: Exception) {
-                    AppLogger.w(TAG, "refresh via server proxy failed", proxyFailure)
-                    throw FxaRefreshFailure(
-                        proxyFailure.message ?: "Could not reach the refresh proxy",
-                        permanent = false,
-                        cause = proxyFailure,
-                    )
-                }
+                refreshThroughProxy("got HTTP 406")
             } else {
                 throw FxaRefreshFailure(
                     rejected.message ?: "FxA rejected the refresh token",
@@ -198,11 +206,8 @@ class FxaAuthRepository(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (transport: Exception) {
-            throw FxaRefreshFailure(
-                transport.message ?: "Could not reach the Firefox Accounts server",
-                permanent = false,
-                cause = transport,
-            )
+            AppLogger.w(TAG, "direct refresh could not reach the Firefox Accounts server", transport)
+            refreshThroughProxy("failed on the network")
         }
 
         val accessToken = tokenData.optString("access_token").takeIf { it.isNotBlank() }
@@ -325,6 +330,7 @@ class FxaAuthRepository(
         baseUrl: String = FXA_AUTH_SERVER,
         sessionToken: String? = null,
         jsonBody: JSONObject,
+        maxAttempts: Int = FXA_MAX_CHALLENGE_ATTEMPTS,
     ): JSONObject = withContext(Dispatchers.IO) {
         val url = "$baseUrl$path".toHttpUrl()
         val bodyBytes = jsonBody.toString().toByteArray(Charsets.UTF_8)
@@ -356,9 +362,9 @@ class FxaAuthRepository(
         var response: Response = ControlPlaneHttp.client.newCall(buildRequest()).execute()
         var attempts = 1
         var webViewTried = false
-        while (response.code == 406 && attempts < FXA_MAX_CHALLENGE_ATTEMPTS) {
+        while (response.code == 406 && attempts < maxAttempts) {
             response.close()
-            AppLogger.i(TAG, "fxaDo ${url.host}$path got HTTP 406 (attempt $attempts/$FXA_MAX_CHALLENGE_ATTEMPTS)")
+            AppLogger.i(TAG, "fxaDo ${url.host}$path got HTTP 406 (attempt $attempts/$maxAttempts)")
             // A real browser engine passes the Fastly challenge where plain HTTP
             // calls cannot (their challenge-script fetch is rejected). Try the
             // headless WebView solver first; fall back to the HTTP solver.
