@@ -42,6 +42,7 @@ import dev.cluvex.zedsecure.foxy.vpn.tun.HevSocks5TunnelConfig
 import dev.cluvex.zedsecure.foxy.vpn.upstream.EdgeAddressResolver
 import dev.cluvex.zedsecure.foxy.vpn.upstream.H2UpstreamSession
 import dev.cluvex.zedsecure.foxy.vpn.upstream.UpstreamProxyConfig
+import dev.cluvex.zedsecure.foxy.vpn.upstream.FoxyRelay
 import dev.cluvex.zedsecure.foxy.vpn.upstream.UpstreamSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +94,11 @@ private const val INITIAL_DIAL_SETTLE_MS = 600L
 private const val INITIAL_DIAL_MAX_ATTEMPTS = MAX_ALTERNATE_EDGES + 1
 private const val INITIAL_DIAL_BACKOFF_BASE_MS = 2_000L
 private const val INITIAL_DIAL_BACKOFF_CAP_MS = 8_000L
+
+/** Rdx 3.8.25: after this many failed dials in a row THROUGH our relay server, the rest of
+ *  the session dials the edge directly (the 3.8.24 behaviour), so a down relay can never
+ *  make Foxy worse than before. */
+private const val RELAY_MAX_CONSECUTIVE_FAILURES = 2
 
 private const val SPEED_UPDATE_INTERVAL_MS = 2_000L
 
@@ -591,6 +597,38 @@ class FoxyVpnService : VpnService() {
                 ControlPlaneHttp.socketProtector = { socket -> protect(socket) }
             }
 
+            // Rdx 3.8.25: route the edge connection through our own server (VLESS), unless the
+            // user configured their own upstream proxy. The carrier then only sees our server;
+            // the edge TLS stays end-to-end inside, so the exit is still the picked Foxy country.
+            val relayProxyConfig: UpstreamProxyConfig? = if (upstreamProxyConfig == null) {
+                FoxyRelay.start(applicationContext)
+            } else {
+                null
+            }
+            ensureGenerationCurrent(myGeneration)
+            if (relayProxyConfig != null) {
+                AppLogger.i(TAG, "connect: the edge will be dialed through our relay server")
+            } else if (upstreamProxyConfig == null) {
+                AppLogger.w(TAG, "connect: relay unavailable; the edge will be dialed directly")
+            }
+            var relayConsecutiveFailures = 0
+            var lastDialUsedRelay = false
+
+            fun dialProxyConfig(): UpstreamProxyConfig? = upstreamProxyConfig
+                ?: relayProxyConfig?.takeIf { relayConsecutiveFailures < RELAY_MAX_CONSECUTIVE_FAILURES }
+
+            fun noteDialFailure() {
+                if (!lastDialUsedRelay) return
+                relayConsecutiveFailures++
+                if (relayConsecutiveFailures == RELAY_MAX_CONSECUTIVE_FAILURES) {
+                    AppLogger.w(
+                        TAG,
+                        "relay: $relayConsecutiveFailures dials in a row failed through our server; " +
+                            "dialing the edge directly from now on",
+                    )
+                }
+            }
+
             val mapdnsActive = !proxyOnlyMode && customDnsServer == null
             val socks = LocalSocks5Server(
                 socksBindAddress,
@@ -718,6 +756,7 @@ class FoxyVpnService : VpnService() {
 
             suspend fun dialUpstream(): Pair<dev.cluvex.zedsecure.foxy.vpn.upstream.H2UpstreamSession, Long?> {
                 val target = activeCandidate()
+                lastDialUsedRelay = false
                 val pass = mintProxyPass()
                 currentPassExpiry = pass.expiresAtEpochSeconds
                 val lifetimeNote = pass.expiresAtEpochSeconds?.let { expiresAt ->
@@ -726,15 +765,24 @@ class FoxyVpnService : VpnService() {
                 } ?: " (lifetime not stated)"
                 AppLogger.i(TAG, "connect: acquired Guardian proxy pass$lifetimeNote")
 
+                val dialProxy = dialProxyConfig()
+                val viaRelay = dialProxy != null && dialProxy === relayProxyConfig
+                lastDialUsedRelay = viaRelay
                 val edgeAddress = customEdgeAddress
-                    ?: resolveEdgeAddress(target.host, upstreamProxyConfig, dohEndpointAddresses)
+                    ?: resolveEdgeAddress(target.host, dialProxy, dohEndpointAddresses)
+                if (viaRelay) {
+                    AppLogger.i(TAG, "connect: dialing ${target.authority} through our relay server")
+                } else if (relayProxyConfig != null) {
+                    AppLogger.i(TAG, "connect: dialing ${target.authority} directly (relay fallback)")
+                }
 
                 val session = dev.cluvex.zedsecure.foxy.vpn.upstream.H2UpstreamSession(
                     target.host,
                     target.port,
                     pass.token,
-                    upstreamProxyConfig,
+                    dialProxy,
                     edgeAddress,
+                    resolveViaProxy = viaRelay,
                 )
                 try {
                     session.connect()
@@ -743,7 +791,12 @@ class FoxyVpnService : VpnService() {
                     runCatching { session.close() }
                     throw failure
                 }
-                AppLogger.i(TAG, "connect: upstream HTTP/2 tunnel established to ${target.authority}")
+                AppLogger.i(
+                    TAG,
+                    "connect: upstream HTTP/2 tunnel established to ${target.authority}" +
+                        if (viaRelay) " (through our relay server)" else "",
+                )
+                if (viaRelay) relayConsecutiveFailures = 0
                 return session to pass.expiresAtEpochSeconds
             }
 
@@ -761,12 +814,14 @@ class FoxyVpnService : VpnService() {
                     if (cancellation !is TimeoutCancellationException) throw cancellation
                     lastDialFailure = cancellation
                     AppLogger.w(TAG, "dial to ${target.authority} timed out (attempt $dialAttempt)")
+                    noteDialFailure()
                     null
                 } catch (error: Throwable) {
 
                     if (isFatalUpstreamError(error)) throw error
                     lastDialFailure = error
                     AppLogger.w(TAG, "dial to ${target.authority} failed (attempt $dialAttempt): ${error.message}")
+                    noteDialFailure()
                     null
                 }
 
@@ -912,6 +967,7 @@ class FoxyVpnService : VpnService() {
                         if (cancellation !is TimeoutCancellationException) throw cancellation
                         consecutiveFailures++
                         AppLogger.w(TAG, "upstream reconnect attempt $consecutiveFailures timed out")
+                        noteDialFailure()
                         null
                     } catch (error: Throwable) {
                         if (isFatalUpstreamError(error)) {
@@ -920,6 +976,7 @@ class FoxyVpnService : VpnService() {
                         }
                         consecutiveFailures++
                         AppLogger.w(TAG, "upstream reconnect attempt $consecutiveFailures failed: ${error.message}")
+                        noteDialFailure()
                         null
                     }
                     val fresh = dialResult?.first
@@ -1153,6 +1210,8 @@ class FoxyVpnService : VpnService() {
         if (resources.isEmpty && !stopNativeTunnel) return
         if (stopNativeTunnel) {
             runCatching { HevSocks5Tunnel.stop() }.onFailure { AppLogger.w(TAG, "error stopping tun2socks tunnel", it) }
+            // Rdx 3.8.25: the session is over; stop our relay core too.
+            runCatching { FoxyRelay.stop() }.onFailure { AppLogger.w(TAG, "error stopping the relay", it) }
         }
         runCatching { resources.socksServer?.stop() }.onFailure { AppLogger.w(TAG, "error stopping local SOCKS5 server", it) }
         runCatching { resources.upstreamSession?.close() }.onFailure { AppLogger.w(TAG, "error closing upstream session", it) }

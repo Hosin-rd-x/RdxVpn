@@ -130,6 +130,10 @@ class H2UpstreamSession(
     bearerToken: String,
     private val upstreamProxy: UpstreamProxyConfig? = null,
     private val edgeAddress: String? = null,
+    /** Rdx 3.8.25: when true and [upstreamProxy] is set, the edge hostname is NOT resolved on
+     *  the phone; it is handed to the proxy as a domain (SOCKS5 DOMAIN / HTTP CONNECT host) and
+     *  resolved on the proxy's side. Used for our own relay server. */
+    private val resolveViaProxy: Boolean = false,
 ) : UpstreamSession {
 
     private val group = NioEventLoopGroup(1)
@@ -258,6 +262,11 @@ class H2UpstreamSession(
             .option(ChannelOption.SO_KEEPALIVE, true)
             .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, TCP_CONNECT_TIMEOUT_MS)
             .option(ChannelOption.WRITE_BUFFER_WATER_MARK, PARENT_WRITE_WATER_MARK)
+            .apply {
+                if (upstreamProxy != null && resolveViaProxy) {
+                    resolver(io.netty.resolver.NoopAddressResolverGroup.INSTANCE)
+                }
+            }
             .handler(object : ChannelInitializer<FoxyNioSocketChannel>() {
                 override fun initChannel(ch: FoxyNioSocketChannel) {
                     runCatching {
