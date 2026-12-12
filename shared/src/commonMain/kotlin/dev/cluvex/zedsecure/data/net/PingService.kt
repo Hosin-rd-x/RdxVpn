@@ -170,9 +170,12 @@ object PingService {
                 onResult(profile.id, latency, profile.countryCode)
                 doneLock.withPermit { onProgress(++done, total) }
 
-                if (detectCountry && latency > 0 && profile.countryCode == null) {
+                val named = dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name)
+                if (detectCountry && latency > 0 && named != null && named != profile.countryCode) {
+                    onResult(profile.id, latency, named)
+                } else if (detectCountry && latency > 0 && profile.countryCode == null) {
                     geoScope.launch {
-                        val country = geoPermits.withPermit { GeoLookup.countryOf(profile.address) }
+                        val country = geoPermits.withPermit { GeoLookup.countryFor(profile) }
                         if (country != null) onResult(profile.id, latency, country)
                     }
                 }
@@ -233,8 +236,18 @@ object PingService {
             if (timing != null) return (timing.ttfbNanos / 1_000_000).coerceAtLeast(1)
         }
         if (profile.address.isBlank() || profile.port !in 1..65535) return -1L
-        return tlsHandshakeMillis(profile.address, profile.port, PRECHECK_TIMEOUT_MS)
+        val direct = runCatching { tlsHandshakeMillis(profile.address, profile.port, PRECHECK_TIMEOUT_MS) }.getOrDefault(-1L)
+        if (direct > 0) return direct
+        // 3.8.26: since 3.8.25 Foxy connects through our relay server, so on lines
+        // where the Foxy edge itself is unreachable the direct probe said -1 even
+        // though Foxy works. Measure the hop the connection really takes instead.
+        return runCatching { tcpConnectMillis(FOXY_RELAY_HOST, FOXY_RELAY_PORT, PRECHECK_TIMEOUT_MS) }
+            .getOrDefault(-1L)
     }
+
+    /** Keep in sync with RELAY_ADDRESS / RELAY_PORT in app/.../foxy/vpn/upstream/FoxyRelay.kt. */
+    private const val FOXY_RELAY_HOST = "51.20.171.107"
+    private const val FOXY_RELAY_PORT = 443
 
     fun shouldPrecheck(profile: VpnProfile): Boolean {
         if (profile.address.isBlank() || profile.address == "-") return false

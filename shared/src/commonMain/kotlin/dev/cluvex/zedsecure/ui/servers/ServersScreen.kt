@@ -1310,7 +1310,7 @@ fun ServersScreen(
                         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             repository.clearPings(listOf(profile.id), persist = false)
                             val ms = PingService.tcpPing(profile.address, profile.port)
-                            val cc = if (ms > 0 && detectServerLocation) GeoLookup.countryOf(profile.address) else null
+                            val cc = if (ms > 0 && detectServerLocation) GeoLookup.countryFor(profile) else null
                             repository.setPing(profile.id, if (ms > 0) ms.toInt() else PingService.FAILED_PING, cc)
                         }
                     }
@@ -1321,7 +1321,7 @@ fun ServersScreen(
                                 profile,
                                 url = delayTestUrl.ifBlank { dev.cluvex.zedsecure.data.net.NetworkInfoRepository.DELAY_TEST_URL },
                             )
-                            val cc = if (ms > 0 && detectServerLocation) GeoLookup.countryOf(profile.address) else null
+                            val cc = if (ms > 0 && detectServerLocation) GeoLookup.countryFor(profile) else null
                             repository.setPing(profile.id, if (ms > 0) ms.toInt() else PingService.FAILED_PING, cc)
                         }
                     }
@@ -1374,7 +1374,7 @@ fun ServersScreen(
                             subscriptionName = subscriptionName,
                             marker = markers.resolveMarker(
                                 profile.name,
-                                profile.countryCode,
+                                (dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name) ?: profile.countryCode),
                                 subscriptions.firstOrNull { it.id == profile.subscriptionId }?.url,
                             ),
                             selecting = selecting,
@@ -2576,7 +2576,7 @@ private fun ServerCard(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (!marker.isNullOrBlank() && profile.countryCode == null) {
+                    if (!marker.isNullOrBlank() && (dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name) ?: profile.countryCode) == null) {
                         Text(
                             text = marker,
                             style = MaterialTheme.typography.titleMedium,
@@ -2594,7 +2594,7 @@ private fun ServerCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    profile.countryCode?.let { code ->
+                    (dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name) ?: profile.countryCode)?.let { code ->
                         Spacer(Modifier.width(6.dp))
                         FlagBadge(countryCode = code, size = 18.dp)
                     }

@@ -1323,7 +1323,12 @@ class ConfigRepository(private val store: KeyValueStore) {
     fun setPing(id: String, pingMs: Int?, countryCode: String? = null, persist: Boolean = true) {
         _profiles.update { list ->
             list.map {
-                if (it.id == id) it.copy(lastPingMs = pingMs, countryCode = countryCode ?: it.countryCode)
+                if (it.id == id) it.copy(
+                    lastPingMs = pingMs,
+                    // 3.8.26: the country in our RDX config names always wins.
+                    countryCode = dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(it.name)
+                        ?: countryCode ?: it.countryCode,
+                )
                 else it
             }
         }
@@ -1331,6 +1336,25 @@ class ConfigRepository(private val store: KeyValueStore) {
     }
 
     fun flushProfiles() = persistProfiles()
+
+    /** 3.8.26 one-time fix: flags learned on older builds came from api.ip.sb,
+     *  which mislabels some datacenters, and Cloudflare-fronted configs always
+     *  learned "US". Forget every learned country (RDX names get theirs from the
+     *  name; Psiphon keeps the country the user picked) so they are learned again. */
+    fun resetLearnedCountries() {
+        _profiles.update { list ->
+            list.map { p ->
+                when {
+                    p.isPsiphon -> p
+                    else -> {
+                        val named = dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(p.name)
+                        if (p.countryCode != named) p.copy(countryCode = named) else p
+                    }
+                }
+            }
+        }
+        persistProfiles()
+    }
 
     fun clearPings(ids: Collection<String>, persist: Boolean = true) {
         if (ids.isEmpty()) return

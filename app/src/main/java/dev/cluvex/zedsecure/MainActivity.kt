@@ -284,11 +284,17 @@ class MainActivity : ComponentActivity() {
             // geo lookup (our server answers first) — so flags show up
             // on the first open after the update.
             if (settings.detectServerLocation) {
+                // 3.8.26: relearn every flag once with the fixed lookup.
+                val migrations = getSharedPreferences("rdx_migrations", Context.MODE_PRIVATE)
+                if (!migrations.getBoolean("rdx_flags_v2", false)) {
+                    runCatching { repo.resetLearnedCountries() }
+                    migrations.edit().putBoolean("rdx_flags_v2", true).apply()
+                }
                 val flagless = repo.profiles.value.filter { it.lastPingMs != null && it.countryCode == null && !it.isLocked }
                 if (flagless.isNotEmpty()) {
                     flagless.map { profile ->
                         async {
-                            runCatching { GeoLookup.countryOf(profile.address) }.getOrNull()?.let { code ->
+                            runCatching { GeoLookup.countryFor(profile) }.getOrNull()?.let { code ->
                                 repo.setPing(profile.id, profile.lastPingMs, code, persist = false)
                             }
                         }
