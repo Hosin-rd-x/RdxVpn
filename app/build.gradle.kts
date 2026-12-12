@@ -92,6 +92,10 @@ android {
         }
     }
 
+    // 3.8.26: AGP 9 creates unit-test tasks only for testBuildType; the debug
+    // variant cannot build in CI (google-services has no .debug client).
+    testBuildType = "release"
+
     buildTypes {
         debug {
             isDebuggable = true
