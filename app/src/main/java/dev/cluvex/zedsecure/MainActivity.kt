@@ -283,6 +283,15 @@ class MainActivity : ComponentActivity() {
             // manual refresh. Learn it now WITHOUT re-pinging — just the
             // geo lookup (our server answers first) — so flags show up
             // on the first open after the update.
+            // 3.8.27-beta.3: Foxy relays all showed the US flag; give them back
+            // the country Mozilla assigned (no network needed).
+            run {
+                val migrations = getSharedPreferences("rdx_migrations", Context.MODE_PRIVATE)
+                if (!migrations.getBoolean("rdx_flags_v3_foxy", false)) {
+                    runCatching { repo.repairFoxyCountries() }
+                    migrations.edit().putBoolean("rdx_flags_v3_foxy", true).apply()
+                }
+            }
             if (settings.detectServerLocation) {
                 // 3.8.26: relearn every flag once with the fixed lookup.
                 val migrations = getSharedPreferences("rdx_migrations", Context.MODE_PRIVATE)

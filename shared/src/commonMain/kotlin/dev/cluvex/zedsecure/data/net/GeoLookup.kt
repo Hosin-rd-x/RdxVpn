@@ -58,7 +58,8 @@ object GeoLookup {
     /** Country for a saved config: the name of our own RDX configs wins
      *  (`❖ RDX ❖ Germany ⟫ …`), otherwise the address is looked up. */
     suspend fun countryFor(profile: VpnProfile): String? =
-        ProfileCountry.fromName(profile.name) ?: countryOf(profile.address)
+        ProfileCountry.fixed(profile)
+            ?: if (ProfileCountry.isFoxyLike(profile)) null else countryOf(profile.address)
 
     private suspend fun lookup(url: String, directOnly: Boolean = false): String? {
         val body = runCatching { httpGetViaSocks(url, socksPort = null, connectTimeoutMs = 6_000, readTimeoutMs = 6_000) }.getOrNull()

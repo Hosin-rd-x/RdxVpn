@@ -1200,7 +1200,7 @@ class ConfigRepository(private val store: KeyValueStore) {
                 ),
                 addedAt = currentTimeMillis(),
                 countryCode = relay.countryCode.ifBlank { null },
-            )
+            ).let { p -> p.copy(countryCode = dev.cluvex.zedsecure.domain.config.ProfileCountry.fixed(p)) }
         }
         _profiles.value = built + current
         persistProfiles()
@@ -1388,7 +1388,9 @@ class ConfigRepository(private val store: KeyValueStore) {
                     else dev.cluvex.zedsecure.data.net.PingQuality.withPing(it, pingMs, approx, now)
                 if (it.id == id) base.copy(
                     // 3.8.26: the country in our RDX config names always wins.
-                    countryCode = dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(it.name)
+                    // 3.8.27-beta.3: so does Mozilla's country for Foxy relays
+                    // (their Fastly hosts always geo-locate to the US).
+                    countryCode = dev.cluvex.zedsecure.domain.config.ProfileCountry.fixed(it)
                         ?: countryCode ?: it.countryCode,
                 )
                 else it
@@ -1409,9 +1411,25 @@ class ConfigRepository(private val store: KeyValueStore) {
                 when {
                     p.isPsiphon -> p
                     else -> {
-                        val named = dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(p.name)
+                        val named = dev.cluvex.zedsecure.domain.config.ProfileCountry.fixed(p)
                         if (p.countryCode != named) p.copy(countryCode = named) else p
                     }
+                }
+            }
+        }
+        persistProfiles()
+    }
+
+    /** 3.8.27-beta.3 one-time fix: Foxy relays learned "US" from the Fastly
+     *  anycast address (3.8.26 wiped their real country, then the geo lookup
+     *  put them all in America). Give every Foxy relay its own country back. */
+    fun repairFoxyCountries() {
+        _profiles.update { list ->
+            list.map { p ->
+                if (!dev.cluvex.zedsecure.domain.config.ProfileCountry.isFoxyLike(p)) p
+                else {
+                    val code = dev.cluvex.zedsecure.domain.config.ProfileCountry.fixed(p)
+                    if (p.countryCode != code) p.copy(countryCode = code) else p
                 }
             }
         }

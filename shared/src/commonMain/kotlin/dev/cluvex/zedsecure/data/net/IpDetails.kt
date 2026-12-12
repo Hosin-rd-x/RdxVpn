@@ -302,7 +302,10 @@ class IpDetailsRepository(
         // server list, the home screen and the widget (see NamedExitCountry).
         val named = VpnManager.status.value.serverName
             ?.takeIf { tunnel }
-            ?.let { dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(it) }
+            ?.let {
+                dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(it)
+                    ?: dev.cluvex.zedsecure.domain.config.ProfileCountry.fromCountryName(it)
+            }
             ?.takeIf { !it.equals(merged.countryCode, ignoreCase = true) }
         val located = if (named == null) merged else merged.copy(
             countryCode = named,

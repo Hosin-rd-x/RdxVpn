@@ -1296,7 +1296,7 @@ fun ServersScreen(
                         subscriptionName = subscriptionName,
                         marker = markers.resolveMarker(
                             profile.name,
-                            (dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name) ?: profile.countryCode),
+                            dev.cluvex.zedsecure.domain.config.ProfileCountry.of(profile),
                             subscriptions.firstOrNull { it.id == profile.subscriptionId }?.url,
                         ),
                         selecting = selecting,
@@ -2525,7 +2525,7 @@ private fun ServerCard(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (!marker.isNullOrBlank() && (dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name) ?: profile.countryCode) == null) {
+                    if (!marker.isNullOrBlank() && dev.cluvex.zedsecure.domain.config.ProfileCountry.of(profile) == null) {
                         Text(
                             text = marker,
                             style = MaterialTheme.typography.titleMedium,
@@ -2554,7 +2554,7 @@ private fun ServerCard(
                         Spacer(Modifier.width(6.dp))
                         GamingTag()
                     }
-                    (dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name) ?: profile.countryCode)?.takeIf { showFlag }?.let { code ->
+                    dev.cluvex.zedsecure.domain.config.ProfileCountry.of(profile)?.takeIf { showFlag }?.let { code ->
                         Spacer(Modifier.width(6.dp))
                         FlagBadge(countryCode = code, size = 18.dp)
                     }

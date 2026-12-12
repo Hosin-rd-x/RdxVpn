@@ -342,10 +342,14 @@ object PingService {
                 onResult(profile.id, latency, profile.countryCode)
                 doneLock.withPermit { onProgress(++done, total) }
 
-                val named = dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name)
+                // 3.8.27-beta.3: RDX names and Foxy relays already know their
+                // country; a Fastly MASQUE host is never geo-looked-up (always "US").
+                val named = dev.cluvex.zedsecure.domain.config.ProfileCountry.fixed(profile)
                 if (detectCountry && latency > 0 && named != null && named != profile.countryCode) {
                     onResult(profile.id, latency, named)
-                } else if (detectCountry && latency > 0 && profile.countryCode == null) {
+                } else if (detectCountry && latency > 0 && profile.countryCode == null &&
+                    !dev.cluvex.zedsecure.domain.config.ProfileCountry.isFoxyLike(profile)
+                ) {
                     geoScope.launch {
                         val country = geoPermits.withPermit { GeoLookup.countryFor(profile) }
                         if (country != null) onResult(profile.id, latency, country)

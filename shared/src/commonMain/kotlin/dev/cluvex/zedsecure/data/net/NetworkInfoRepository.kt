@@ -206,7 +206,9 @@ class NetworkInfoRepository(
 object NamedExitCountry {
     fun apply(info: NetworkInfo, serverName: String?, tunnelActive: Boolean): NetworkInfo {
         if (!tunnelActive || serverName.isNullOrBlank()) return info
-        val named = dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(serverName) ?: return info
+        val named = dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(serverName)
+            ?: dev.cluvex.zedsecure.domain.config.ProfileCountry.fromCountryName(serverName)
+            ?: return info
         if (info.countryCode.equals(named, ignoreCase = true)) return info
         val display = runCatching { java.util.Locale("", named).getDisplayCountry(java.util.Locale.getDefault()) }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: named
