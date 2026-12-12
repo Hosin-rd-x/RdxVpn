@@ -51,17 +51,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.cluvex.zedsecure.domain.model.AppDesign
 import dev.cluvex.zedsecure.domain.model.AppSettings
-import dev.cluvex.zedsecure.domain.model.BentoDockLabels
 import dev.cluvex.zedsecure.domain.model.NavBarStyle
 import dev.cluvex.zedsecure.domain.model.NavTab
 import dev.cluvex.zedsecure.domain.model.NavTabs
 import dev.cluvex.zedsecure.shared.resources.Res
-import dev.cluvex.zedsecure.shared.resources.bento_dock_autohide
-import dev.cluvex.zedsecure.shared.resources.bento_dock_autohide_sum
-import dev.cluvex.zedsecure.shared.resources.bento_dock_labels_active
-import dev.cluvex.zedsecure.shared.resources.bento_dock_labels_always
-import dev.cluvex.zedsecure.shared.resources.bento_dock_labels_never
-import dev.cluvex.zedsecure.shared.resources.bento_dock_labels_title
 import dev.cluvex.zedsecure.shared.resources.bento_move_earlier
 import dev.cluvex.zedsecure.shared.resources.bento_move_later
 import dev.cluvex.zedsecure.shared.resources.ic_add
@@ -82,7 +75,6 @@ import dev.cluvex.zedsecure.shared.resources.navbar_page_sub
 import dev.cluvex.zedsecure.shared.resources.navbar_remove
 import dev.cluvex.zedsecure.shared.resources.navbar_style
 import dev.cluvex.zedsecure.shared.resources.navbar_tabs
-import dev.cluvex.zedsecure.ui.bento.BentoDock
 import dev.cluvex.zedsecure.ui.navigation.TopDestination
 import dev.cluvex.zedsecure.ui.navigation.ZedNavBar
 import dev.cluvex.zedsecure.ui.platform.LocalPlatform
@@ -108,16 +100,13 @@ fun NavBarSettingsPage(
     modifier: Modifier,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
 ) {
-    val bento = settings.appDesign == AppDesign.Bento
     val perApp = LocalPlatform.current.supportsPerAppProxy
     val available = remember(perApp) { availableNavTabs(perApp) }
     val tabs = remember(settings.navTabs, available) { NavTabs.parse(settings.navTabs, available) }
-    val style = if (bento) settings.bento.navStyle else settings.navBarStyle
+    val style = settings.navBarStyle
 
     fun saveTabs(next: List<NavTab>) = onUpdate { it.copy(navTabs = NavTabs.encode(next)) }
-    fun saveStyle(next: NavBarStyle) = onUpdate {
-        if (bento) it.copy(bento = it.bento.copy(navStyle = next)) else it.copy(navBarStyle = next)
-    }
+    fun saveStyle(next: NavBarStyle) = onUpdate { it.copy(navBarStyle = next) }
 
     SettingsPageScaffold(
         title = stringResource(Res.string.nav_style_title),
@@ -126,7 +115,7 @@ fun NavBarSettingsPage(
         contentPadding = contentPadding,
         modifier = modifier,
     ) {
-        NavPreview(tabs.map { TopDestination.of(it) }, style, bento)
+        NavPreview(tabs.map { TopDestination.of(it) }, style)
 
         SettingsGroup(title = stringResource(Res.string.navbar_tabs)) {
             SettingsSegment {
@@ -159,7 +148,6 @@ fun NavBarSettingsPage(
 
         SettingsGroup(title = stringResource(Res.string.navbar_style)) {
             val styles = buildList {
-                if (bento) add(NavBarStyle.Dock to stringResource(Res.string.nav_style_dock))
                 add(NavBarStyle.FloatingPill to stringResource(Res.string.nav_style_floating))
                 add(NavBarStyle.CompactDock to stringResource(Res.string.nav_style_compact))
                 add(NavBarStyle.ExpressivePill to stringResource(Res.string.nav_style_expressive))
@@ -173,31 +161,12 @@ fun NavBarSettingsPage(
                 selected = style,
                 onSelected = ::saveStyle,
             )
-            if (bento && style == NavBarStyle.Dock) {
-                SettingsChoiceRow(
-                    title = stringResource(Res.string.bento_dock_labels_title),
-                    summary = null,
-                    options = listOf(
-                        BentoDockLabels.Active to stringResource(Res.string.bento_dock_labels_active),
-                        BentoDockLabels.Always to stringResource(Res.string.bento_dock_labels_always),
-                        BentoDockLabels.Never to stringResource(Res.string.bento_dock_labels_never),
-                    ),
-                    selected = settings.bento.dockLabels,
-                    onSelected = { v -> onUpdate { it.copy(bento = it.bento.copy(dockLabels = v)) } },
-                )
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.bento_dock_autohide),
-                    summary = stringResource(Res.string.bento_dock_autohide_sum),
-                    checked = settings.bento.dockAutoHide,
-                    onCheckedChange = { v -> onUpdate { it.copy(bento = it.bento.copy(dockAutoHide = v)) } },
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun NavPreview(tabs: List<TopDestination>, style: NavBarStyle, bento: Boolean) {
+private fun NavPreview(tabs: List<TopDestination>, style: NavBarStyle) {
     var current by remember(tabs) { mutableStateOf(tabs.first()) }
     if (current !in tabs) current = tabs.first()
     Box(
@@ -210,11 +179,7 @@ private fun NavPreview(tabs: List<TopDestination>, style: NavBarStyle, bento: Bo
             .padding(vertical = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (bento && style == NavBarStyle.Dock) {
-            BentoDock(tabs = tabs, current = current, onSelect = { current = it }, visible = true)
-        } else {
-            ZedNavBar(style = style, tabs = tabs, current = current, onSelect = { current = it })
-        }
+        ZedNavBar(style = style, tabs = tabs, current = current, onSelect = { current = it })
     }
 }
 

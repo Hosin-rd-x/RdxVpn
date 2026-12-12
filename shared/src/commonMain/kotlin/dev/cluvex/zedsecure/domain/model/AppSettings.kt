@@ -8,7 +8,8 @@ enum class ColorStyle { ZedSecure, TonalSpot, Vibrant, Expressive, Rainbow, Frui
 
 enum class ColorContrast(val level: Double) { Standard(0.0), Medium(0.5), High(1.0) }
 
-enum class AppDesign { Bento, Pixel, Portal, Old }
+/** 3.8.27-beta.2: the Bento design was removed; a stored "Bento" falls back to the default (Portal). */
+enum class AppDesign { Pixel, Portal, Old }
 
 enum class ScreenTransition {
     Fade,
@@ -103,7 +104,8 @@ enum class NotifChip {
     None,
 }
 
-enum class NotifStyle { System, Bento }
+/** 3.8.27-beta.2: the Bento notification card was removed with the Bento design. */
+enum class NotifStyle { System }
 
 enum class ConnectButtonStyle {
     Pill,
@@ -269,7 +271,7 @@ data class AppSettings(
 
     val notifChip: NotifChip = NotifChip.Speed,
 
-    val notifStyle: NotifStyle = NotifStyle.Bento,
+    val notifStyle: NotifStyle = NotifStyle.System,
 
     val onboardingVersion: Int = 0,
 
@@ -416,7 +418,7 @@ data class AppSettings(
     val autoConnectOnBoot: Boolean = true,
     val delayTestUrl: String = "https://www.gstatic.com/generate_204",
     val realPingConcurrency: Int = 16,
-    val ipApiUrl: String = "https://api.ip.sb/geoip",
+    val ipApiUrl: String = "",
     val useRealDelayForTests: Boolean = true,
 
     val lastUpdateCheckMs: Long = 0L,

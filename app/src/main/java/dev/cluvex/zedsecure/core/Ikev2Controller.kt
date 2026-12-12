@@ -140,9 +140,17 @@ object Ikev2Controller {
             return
         }
         val deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS
+        var lastLogged: Int? = -99
         while (System.currentTimeMillis() < deadline) {
             if (activeRemark == null) return
-            when (currentState(context)) {
+            val st = currentState(context)
+            // 3.8.27-beta.2: every state change goes to the shared log, so a
+            // stuck handshake is visible in an uploaded log (it was silent).
+            if (st != lastLogged) {
+                note("platform state: ${stateName(st)}")
+                lastLogged = st
+            }
+            when (st) {
                 VpnProfileState.STATE_CONNECTED -> {
                     note("platform reports CONNECTED")
                     VpnManager.onConnected(remark).also { startMetrics() }
@@ -158,7 +166,17 @@ object Ikev2Controller {
             }
             runCatching { Thread.sleep(POLL_INTERVAL_MS) }.onFailure { return }
         }
+        note("no CONNECTED after ${CONNECT_TIMEOUT_MS / 1000}s (last state ${stateName(lastLogged)}); the gateway handshake did not finish")
         fail(context, context.getString(R.string.ikev2_connect_timeout), null)
+    }
+
+    private fun stateName(state: Int?): String = when (state) {
+        VpnProfileState.STATE_CONNECTED -> "CONNECTED"
+        VpnProfileState.STATE_CONNECTING -> "CONNECTING"
+        VpnProfileState.STATE_DISCONNECTED -> "DISCONNECTED"
+        VpnProfileState.STATE_FAILED -> "FAILED"
+        null -> "unknown"
+        else -> "state $state"
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)

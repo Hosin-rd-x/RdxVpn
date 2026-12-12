@@ -149,6 +149,33 @@ class ConfigRepository(private val store: KeyValueStore) {
         store.putBoolean(KEY_SSTP_SEEDED, true)
     }
 
+    /** 3.8.27-beta.2: server-list shape from Hossein's server (see [RemoteLayout]); last good copy, never empty. */
+    private val _layout = MutableStateFlow(loadLayout())
+    val layout: StateFlow<RemoteLayout> = _layout.asStateFlow()
+
+    private fun loadLayout(): RemoteLayout =
+        store.getString(KEY_LAYOUT)?.let { RemoteLayout.parse(it) } ?: RemoteLayout.DEFAULT
+
+    /**
+     * Best-effort refresh of the remote list layout. A cache-busting query
+     * makes sure no CDN or proxy serves a stale copy. On a failed fetch,
+     * invalid JSON or an unknown version the last good layout stays.
+     */
+    suspend fun refreshLayout() {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = fetch(
+                    "$LAYOUT_URL?t=${dev.cluvex.zedsecure.platform.currentTimeMillis() / 60_000}",
+                    connectTimeoutMs = 5_000,
+                    readTimeoutMs = 8_000,
+                ).body
+                val parsed = RemoteLayout.parse(body) ?: return@runCatching
+                _layout.value = parsed
+                store.putString(KEY_LAYOUT, body)
+            }
+        }
+    }
+
     private fun loadMarkers(): RemoteMarkers =
         store.getString(KEY_MARKERS)?.let { RemoteMarkers.parse(it) } ?: RemoteMarkers()
 
@@ -1769,6 +1796,7 @@ class ConfigRepository(private val store: KeyValueStore) {
             persistSubscriptions()
             // Best-effort: markers never fail or block a subscription refresh.
             runCatching { refreshMarkers() }
+            runCatching { refreshLayout() }
             added
         }
     }
@@ -1963,6 +1991,10 @@ class ConfigRepository(private val store: KeyValueStore) {
         private const val KEY_SUBS = "subscriptions"
         private const val KEY_ACTIVE = "active_id"
         private const val KEY_MARKERS = "remote_markers"
+        private const val KEY_LAYOUT = "remote_layout"
+
+        /** Server-list layout (see [RemoteLayout]); edited on Hossein's server, never in a release. */
+        private const val LAYOUT_URL = "https://shop.hosinrdx.ir/rdx-layout.json"
 
         /** Remote display markers (see [RemoteMarkers]); edited on Hossein's server, never in a release. */
         private const val MARKERS_URL = "https://shop.hosinrdx.ir/rdx-markers.json"

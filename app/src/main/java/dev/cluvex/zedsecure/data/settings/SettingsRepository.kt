@@ -81,6 +81,20 @@ class SettingsRepository(context: Context) {
          *  over the new default — so no flag was ever learned. Turn it on
          *  once; the marker stops re-forcing it, so a later manual off by
          *  the user always sticks. */
+        /** 3.8.27-beta.2, once: the Bento design and its notification card are
+         *  gone, so phones that used them move to the default design (Portal) and
+         *  the system notification. The old ip.sb geo default is dropped too: it
+         *  labels some of our servers with the wrong country (Germany showed as
+         *  the US on the home screen), so the app's own lookup order is used. */
+        if (!prefs.contains("rdx_beta2_v1")) {
+            val edit = prefs.edit()
+            if (prefs.getString("app_design", null) == "Bento") edit.putString("app_design", AppDesign.Portal.name)
+            if (prefs.getString("notif_style", null) == "Bento") edit.remove("notif_style")
+            val ip = prefs.getString("ip_api", null)
+            if (ip != null && ip.contains("ip.sb")) edit.remove("ip_api")
+            edit.putBoolean("rdx_beta2_v1", true)
+            edit.apply()
+        }
         if (!prefs.contains("rdx_flags_v1")) {
             prefs.edit()
                 .putBoolean("detect_server_location", true)

@@ -88,7 +88,6 @@ fun AutoSelectCard(
     personalization: Personalization = Personalization.Default,
     modifier: Modifier = Modifier,
 ) {
-    val bento = dev.cluvex.zedsecure.ui.bento.Bento.active
     val container = if (active) {
         personalization.serverActiveColor ?: MaterialTheme.colorScheme.primaryContainer
     } else {
@@ -103,7 +102,7 @@ fun AutoSelectCard(
     val phase = live?.status?.phase
     Surface(
         onClick = onSelect,
-        shape = if (bento) dev.cluvex.zedsecure.ui.bento.BentoShapes.small() else RoundedCornerShape(personalization.cornerStyle.serverCardDp.dp),
+        shape = RoundedCornerShape(personalization.cornerStyle.serverCardDp.dp),
         color = container,
         contentColor = onContainer,
         modifier = modifier.fillMaxWidth(),
@@ -112,11 +111,11 @@ fun AutoSelectCard(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val badge = if (bento && phase == null) dev.cluvex.zedsecure.ui.bento.Bento.colors.lime else phaseColor(phase)
+            val badge = phaseColor(phase)
             Box(
                 Modifier
                     .size(42.dp)
-                    .clip((if (bento) MaterialShapes.Puffy else MaterialShapes.Cookie9Sided).toShape())
+                    .clip(MaterialShapes.Cookie9Sided.toShape())
                     .background(badge),
                 contentAlignment = Alignment.Center,
             ) {

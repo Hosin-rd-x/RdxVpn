@@ -57,3 +57,19 @@ internal expect suspend fun httpStreamTransfer(
     readTimeoutMs: Int,
     onChunk: (deltaBytes: Long) -> Boolean,
 ): HttpTiming
+
+/**
+ * 3.8.27-beta.2: real WireGuard handshake round trip (initiation, then the server's
+ * response or cookie reply). Needs a key the server knows; -1 when it does not answer.
+ */
+internal expect suspend fun wireguardHandshakeMillis(
+    host: String,
+    port: Int,
+    privateKey: String,
+    peerPublicKey: String,
+    reserved: String?,
+    timeoutMs: Int,
+): Long
+
+/** 3.8.27-beta.2: IKEv2 IKE_SA_INIT round trip on UDP [port]; -1 when no IKE daemon answers. */
+internal expect suspend fun ikeSaInitMillis(host: String, port: Int, timeoutMs: Int): Long

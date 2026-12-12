@@ -105,7 +105,6 @@ fun MainScaffold(
         mutableStateOf(dev.cluvex.zedsecure.ui.settings.SettingsPage.Root)
     }
     var serversAddRequest by rememberSaveable { mutableStateOf(false) }
-    val bento = settings.appDesign == dev.cluvex.zedsecure.domain.model.AppDesign.Bento
     // Tabs the user picked in Settings -> Nav bar (NavTabs); the bar shows only
     // these, in this order. Home and Settings are always present.
     val tabs = androidx.compose.runtime.remember(settings.navTabs, platform.supportsPerAppProxy) {
@@ -113,25 +112,6 @@ fun MainScaffold(
     }
     fun orderOf(destination: TopDestination) =
         tabs.indexOf(destination).takeIf { it >= 0 } ?: TopDestination.entries.indexOf(destination)
-    val barStyle = if (bento) settings.bento.navStyle else settings.navBarStyle
-    val dock = bento && barStyle == NavBarStyle.Dock
-    var dockShown by rememberSaveable { mutableStateOf(true) }
-    androidx.compose.runtime.LaunchedEffect(current) { dockShown = true }
-    val autoHide = settings.bento.dockAutoHide
-    val dockScroll = androidx.compose.runtime.remember(autoHide) {
-        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: androidx.compose.ui.geometry.Offset,
-                available: androidx.compose.ui.geometry.Offset,
-                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-            ): androidx.compose.ui.geometry.Offset {
-                if (autoHide) {
-                    if (consumed.y < -4f) dockShown = false else if (consumed.y > 4f || available.y > 24f) dockShown = true
-                }
-                return androidx.compose.ui.geometry.Offset.Zero
-            }
-        }
-    }
     val connectionVm: ConnectionViewModel = viewModel { ConnectionViewModel() }
     val homeVm: dev.cluvex.zedsecure.ui.home.HomeViewModel = viewModel { dev.cluvex.zedsecure.ui.home.HomeViewModel() }
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -208,32 +188,18 @@ fun MainScaffold(
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         bottomBar = {
-            if (!dock) {
-                dev.cluvex.zedsecure.ui.navigation.ZedNavBar(
-                    style = barStyle,
-                    current = current,
-                    onSelect = { current = it },
-                    tabs = tabs,
-                )
-            }
+            dev.cluvex.zedsecure.ui.navigation.ZedNavBar(
+                style = settings.navBarStyle,
+                current = current,
+                onSelect = { current = it },
+                tabs = tabs,
+            )
         },
     ) { scaffoldPadding ->
-      val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-      val innerPadding = if (dock) {
-          PaddingValues(
-              start = scaffoldPadding.calculateStartPadding(layoutDirection),
-              top = scaffoldPadding.calculateTopPadding(),
-              end = scaffoldPadding.calculateEndPadding(layoutDirection),
-              bottom = scaffoldPadding.calculateBottomPadding() + dev.cluvex.zedsecure.ui.bento.BentoDockHeight +
-                  dev.cluvex.zedsecure.ui.bento.BentoDockMargin + 8.dp,
-          )
-      } else {
-          scaffoldPadding
-      }
+      val innerPadding = scaffoldPadding
       androidx.compose.foundation.layout.Box(
           Modifier
-              .fillMaxSize()
-              .then(if (dock) Modifier.nestedScroll(dockScroll) else Modifier),
+              .fillMaxSize(),
       ) {
         val sign = dev.cluvex.zedsecure.ui.motion.layoutSign()
         val serverTargets = profiles
@@ -317,33 +283,6 @@ fun MainScaffold(
 
                     onBrowseConfigs = { current = TopDestination.Servers },
                     onSecretUnlocked = { spaceUnlocked = true },
-                    bentoActive = activeProfile?.let { p ->
-                        dev.cluvex.zedsecure.ui.bento.BentoActiveServer(
-                            name = homeName ?: p.name,
-                            detail = homeDetail ?: p.transportLabel.removeSuffix(" · sing-box"),
-                            country = if (settings.detectServerLocation) dev.cluvex.zedsecure.domain.config.ProfileCountry.of(p) else null,
-                            protocol = p.protocol,
-                            engine = dev.cluvex.zedsecure.ui.bento.bentoEngineOf(p),
-                            locked = p.isLocked,
-                            subscription = activeSubscription,
-                        )
-                    },
-                    bentoPicks = androidx.compose.runtime.remember(profiles, activeId, settings.detectServerLocation) {
-                        profiles
-                            .filter { !it.isLocked && it.id != activeId && (it.lastPingMs ?: 0) > 0 }
-                            .sortedBy { it.lastPingMs }
-                            .take(3)
-                            .map {
-                                dev.cluvex.zedsecure.ui.bento.BentoServerPick(
-                                    id = it.id,
-                                    name = it.name,
-                                    detail = it.transportLabel.removeSuffix(" · sing-box"),
-                                    country = if (settings.detectServerLocation) dev.cluvex.zedsecure.domain.config.ProfileCountry.of(it) else null,
-                                    protocol = it.protocol,
-                                    pingMs = it.lastPingMs,
-                                )
-                            }
-                    },
                     onPickServer = { id ->
                         configRepository.setActive(id)
                         onActiveServerChanged()
@@ -475,7 +414,7 @@ fun MainScaffold(
         val vpnStatus by dev.cluvex.zedsecure.core.VpnManager.status.collectAsStateWithLifecycle()
         val detailsOpen by homeVm.expanded.collectAsStateWithLifecycle()
         HomeFabCluster(
-            visible = current == TopDestination.Home && !bento &&
+            visible = current == TopDestination.Home &&
                 !(detailsOpen && settings.appDesign == dev.cluvex.zedsecure.domain.model.AppDesign.Pixel),
             showSpeedTest = vpnStatus.state == dev.cluvex.zedsecure.domain.model.ConnectionState.Connected &&
                 activeProfile?.isDnsBasedTunnel != true,
@@ -504,16 +443,6 @@ fun MainScaffold(
             modifier = Modifier.padding(innerPadding),
         )
       }
-    }
-
-    if (dock) {
-        dev.cluvex.zedsecure.ui.bento.BentoDock(
-            current = current,
-            onSelect = { current = it },
-            visible = dockShown || !autoHide,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            tabs = tabs,
-        )
     }
 
     val tourSteps = dev.cluvex.zedsecure.ui.onboarding.rememberTourSteps()

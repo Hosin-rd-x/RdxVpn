@@ -42,7 +42,7 @@ class VpnNotifications(private val ctx: Context) {
             .getOrNull() ?: return FALLBACK
         val night = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val key = listOf(settings.appDesign, settings.bento.palette, settings.accentColor, settings.colorStyle, settings.colorContrast, settings.dynamicColor, night)
+        val key = listOf(settings.appDesign, settings.accentColor, settings.colorStyle, settings.colorContrast, settings.dynamicColor, night)
         colorsCache?.takeIf { it.first == key }?.let { return it.second }
         val computed = runCatching { themeColors(settings, night) }.getOrDefault(FALLBACK)
         colorsCache = key to computed
@@ -55,21 +55,6 @@ class VpnNotifications(private val ctx: Context) {
             androidx.compose.ui.graphics.Color(ctx.getColor(android.R.color.system_accent1_500))
         } else {
             dev.cluvex.zedsecure.ui.theme.accentSeed(settings.accentColor)
-        }
-        if (settings.appDesign == dev.cluvex.zedsecure.domain.model.AppDesign.Bento) {
-            val c = dev.cluvex.zedsecure.ui.bento.BentoPalettes.of(settings.bento.palette, night, seed, settings.amoledBlack)
-            return Colors(
-                accent = c.lime.toArgb(),
-                deep = c.stage.toArgb(),
-                good = c.good.toArgb(),
-                error = c.bad.toArgb(),
-                onAccent = c.onLime.toArgb(),
-                onDeep = c.onStage.toArgb(),
-                tileA = c.blue.container.toArgb(),
-                onTileA = c.blue.content.toArgb(),
-                tileB = c.violet.container.toArgb(),
-                onTileB = c.violet.content.toArgb(),
-            )
         }
         val scheme = dev.cluvex.zedsecure.ui.theme.zedColorScheme(night, settings.accentColor, settings.colorStyle, settings.colorContrast)
         val primary = if (dynamic) seed else scheme.primary
@@ -136,7 +121,6 @@ class VpnNotifications(private val ctx: Context) {
         showSpeed: Boolean = true,
         livePromotion: Boolean = true,
         chip: NotifChip = NotifChip.Speed,
-        bentoCard: Boolean = false,
     ): android.app.Notification {
         val title = BidiText.auto(server.ifBlank { ctx.getString(R.string.app_name) })
         val b = NotificationCompat.Builder(ctx, CHANNEL_ID)
@@ -150,18 +134,14 @@ class VpnNotifications(private val ctx: Context) {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openApp())
 
-            .setRequestPromotedOngoing(livePromotion && !bentoCard)
+            .setRequestPromotedOngoing(livePromotion)
 
         return when (phase) {
             is Phase.Connecting -> b.applyConnecting(phase.stage, protocolLabel).build()
-            Phase.Connected -> if (bentoCard) {
-                b.applyBentoCard(protocolLabel, downBps, upBps, totalDown, totalUp, connectedAt, title.toString(), colors()).build()
-            } else {
-                b.applyConnected(
-                    protocolLabel, downBps, upBps, totalDown, totalUp, connectedAt, showSpeed, chip,
-                    title,
-                ).build()
-            }
+            Phase.Connected -> b.applyConnected(
+                protocolLabel, downBps, upBps, totalDown, totalUp, connectedAt, showSpeed, chip,
+                title,
+            ).build()
             is Phase.Failed -> b.applyFailed(phase).build()
         }
     }
@@ -233,56 +213,6 @@ class VpnNotifications(private val ctx: Context) {
             .setShowWhen(connectedAt > 0)
             .setWhen(connectedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
             .setUsesChronometer(connectedAt > 0)
-            .addAction(R.drawable.ic_close, ctx.getString(R.string.action_disconnect), stopTunnel())
-    }
-
-    private fun NotificationCompat.Builder.applyBentoCard(
-        protocolLabel: String,
-        downBps: Long,
-        upBps: Long,
-        totalDown: Long,
-        totalUp: Long,
-        connectedAt: Long,
-        title: String,
-        colors: Colors,
-    ): NotificationCompat.Builder {
-        val (dl, dlU) = formatRate(downBps).let { (n, u) -> n.latin() to u }
-        val (ul, ulU) = formatRate(upBps).let { (n, u) -> n.latin() to u }
-        val since = if (connectedAt > 0) (System.currentTimeMillis() - connectedAt).coerceAtLeast(0) else 0L
-        val base = android.os.SystemClock.elapsedRealtime() - since
-        val engine = protocolLabel.ifBlank { ctx.getString(R.string.app_name) }
-        fun card(layout: Int, big: Boolean) = android.widget.RemoteViews(ctx.packageName, layout).apply {
-            setInt(R.id.notif_card, "setColorFilter", colors.deep)
-            setTextViewText(R.id.notif_title, title)
-            setTextColor(R.id.notif_title, colors.onDeep)
-            setChronometer(R.id.notif_timer, base, null, connectedAt > 0)
-            setTextColor(R.id.notif_timer, colors.onDeep)
-            setTextViewText(R.id.notif_engine, BidiText.ltr(engine))
-            if (big) {
-                setInt(R.id.notif_engine_bg, "setColorFilter", colors.accent)
-                setTextColor(R.id.notif_engine, colors.onAccent)
-                setTextViewText(R.id.notif_status, ctx.getString(R.string.state_connected) + " ·")
-                setTextColor(R.id.notif_status, colors.onDeep)
-                setInt(R.id.notif_down_bg, "setColorFilter", colors.tileA)
-                setInt(R.id.notif_up_bg, "setColorFilter", colors.tileB)
-                setTextViewText(R.id.notif_down_label, "↓ " + ctx.getString(R.string.home_download))
-                setTextViewText(R.id.notif_up_label, "↑ " + ctx.getString(R.string.home_upload))
-                setTextViewText(R.id.notif_down, BidiText.ltr("$dl $dlU"))
-                setTextViewText(R.id.notif_up, BidiText.ltr("$ul $ulU"))
-                setTextViewText(R.id.notif_down_total, BidiText.ltr(formatBytes(totalDown).latin()))
-                setTextViewText(R.id.notif_up_total, BidiText.ltr(formatBytes(totalUp).latin()))
-                listOf(R.id.notif_down_label, R.id.notif_down, R.id.notif_down_total).forEach { setTextColor(it, colors.onTileA) }
-                listOf(R.id.notif_up_label, R.id.notif_up, R.id.notif_up_total).forEach { setTextColor(it, colors.onTileB) }
-            } else {
-                setTextColor(R.id.notif_engine, colors.onDeep)
-                setTextViewText(R.id.notif_down, BidiText.ltr("↓ $dl $dlU"))
-                setTextColor(R.id.notif_down, colors.accent)
-            }
-        }
-        return setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(card(R.layout.notif_bento_small, false))
-            .setCustomBigContentView(card(R.layout.notif_bento_big, true))
-            .setShowWhen(false)
             .addAction(R.drawable.ic_close, ctx.getString(R.string.action_disconnect), stopTunnel())
     }
 

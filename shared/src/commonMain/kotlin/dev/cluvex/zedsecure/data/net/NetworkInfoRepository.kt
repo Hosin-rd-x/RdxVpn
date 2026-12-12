@@ -57,7 +57,7 @@ class NetworkInfoRepository(
 
         val v4 = base.ipv4 ?: lookupV4()
         val vpnAtEnd = anyVpnNow()
-        base.copy(
+        NamedExitCountry.apply(base, VpnManager.status.value.serverName, tunnelActive).copy(
             ipv4 = v4,
             ipv6 = base.ipv6 ?: v6.await(),
             viaTunnel = tunnelActive,
@@ -189,7 +189,28 @@ class NetworkInfoRepository(
 
         const val DELAY_TEST_URL2 = "https://www.google.com/generate_204"
 
-        val GEO_ENDPOINTS: List<String> = listOf(IPWHOIS_URL, IP_API_URL, IPAPI_CO_URL, IPINFO_URL)
+        // 3.8.27-beta.2: ip.sb goes last. It labels ServerQ Frankfurt as the US
+        // and ServerQ New York as Turkey, which put the wrong flag on the home
+        // screen whenever it answered first.
+        val GEO_ENDPOINTS: List<String> = listOf(IPWHOIS_URL, IPAPI_CO_URL, IPINFO_URL, IP_API_URL)
+    }
+}
+
+/**
+ * 3.8.27-beta.2: while one of our own configs is connected, the country in its
+ * name (`❖ RDX ❖ Germany ⟫ …`) is the truth for the home screen, the details
+ * page and the map, exactly like the server list. A public IP database that
+ * disagrees (ip.sb said "US" for our Frankfurt server) loses, and its city is
+ * dropped because it belongs to the wrong country.
+ */
+object NamedExitCountry {
+    fun apply(info: NetworkInfo, serverName: String?, tunnelActive: Boolean): NetworkInfo {
+        if (!tunnelActive || serverName.isNullOrBlank()) return info
+        val named = dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(serverName) ?: return info
+        if (info.countryCode.equals(named, ignoreCase = true)) return info
+        val display = runCatching { java.util.Locale("", named).getDisplayCountry(java.util.Locale.getDefault()) }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: named
+        return info.copy(countryCode = named, country = display, city = null)
     }
 }
 

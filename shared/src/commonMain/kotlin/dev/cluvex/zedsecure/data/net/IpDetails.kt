@@ -298,7 +298,21 @@ class IpDetailsRepository(
         val hostname = async(Dispatchers.IO) { ip?.let { reverse(it) } }
         val registry = async(Dispatchers.IO) { ip?.let { registry(it) } }
         val found = registry.await()
-        merged.copy(
+        // 3.8.27-beta.2: the country in our config name wins here too, like the
+        // server list, the home screen and the widget (see NamedExitCountry).
+        val named = VpnManager.status.value.serverName
+            ?.takeIf { tunnel }
+            ?.let { dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(it) }
+            ?.takeIf { !it.equals(merged.countryCode, ignoreCase = true) }
+        val located = if (named == null) merged else merged.copy(
+            countryCode = named,
+            country = runCatching { java.util.Locale("", named).getDisplayCountry(java.util.Locale.getDefault()) }
+                .getOrNull()?.takeIf { it.isNotBlank() } ?: named,
+            region = null,
+            city = null,
+            postal = null,
+        )
+        located.copy(
             ipv6 = v6.await()?.takeIf { it != ip },
             hostname = hostname.await(),
             registry = found?.copy(rir = found.rir ?: merged.registry?.rir) ?: merged.registry,

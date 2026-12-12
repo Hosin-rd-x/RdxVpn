@@ -38,7 +38,7 @@ object Ikev2Proposals {
         "aes256gcm12" to (SaProposal.ENCRYPTION_ALGORITHM_AES_GCM_12 to 256),
         "aes128gcm8" to (SaProposal.ENCRYPTION_ALGORITHM_AES_GCM_8 to 128),
         "aes256gcm8" to (SaProposal.ENCRYPTION_ALGORITHM_AES_GCM_8 to 256),
-        "chacha20poly1305" to (SaProposal.ENCRYPTION_ALGORITHM_CHACHA20_POLY1305 to 256),
+        "chacha20poly1305" to (SaProposal.ENCRYPTION_ALGORITHM_CHACHA20_POLY1305 to SaProposal.KEY_LEN_UNUSED),
     )
 
     private val INTEGRITY: Map<String, Int> = mapOf(
@@ -109,7 +109,21 @@ object Ikev2Proposals {
         else -> null
     }
 
+    /** One broken proposal must never sink the whole list (and with it the advanced profile). */
+    private inline fun <T> safe(build: () -> T): T? =
+        runCatching(build).onFailure { Ikev2Controller.note("skipped one IKEv2 proposal", it) }.getOrNull()
+
     private fun isAead(algorithm: Int): Boolean = algorithm in AEAD_ENCRYPTIONS
+
+    /**
+     * 3.8.27-beta.2: ChaCha20-Poly1305 has a fixed key and the platform throws
+     * ("Must not set Key Length value for this Encryption Algorithm ID: 28")
+     * when a length is given. That one exception used to throw away the whole
+     * advanced profile, so every IKEv2 connection fell back to the platform's
+     * own proposals.
+     */
+    internal fun keyLengthFor(encryption: Int, wanted: Int): Int =
+        if (encryption == SaProposal.ENCRYPTION_ALGORITHM_CHACHA20_POLY1305) SaProposal.KEY_LEN_UNUSED else wanted
 
     /**
      * One IKE proposal: exactly one encryption, one integrity (only for the
@@ -123,7 +137,7 @@ object Ikev2Proposals {
         dh: Int,
     ): IkeSaProposal {
         val builder = IkeSaProposal.Builder()
-            .addEncryptionAlgorithm(encryption, keyLength)
+            .addEncryptionAlgorithm(encryption, keyLengthFor(encryption, keyLength))
         if (integrity != null) builder.addIntegrityAlgorithm(integrity)
         builder.addPseudorandomFunction(prf)
         builder.addDhGroup(dh)
@@ -140,7 +154,7 @@ object Ikev2Proposals {
         integrity: Int?,
     ): ChildSaProposal {
         val builder = ChildSaProposal.Builder()
-            .addEncryptionAlgorithm(encryption, keyLength)
+            .addEncryptionAlgorithm(encryption, keyLengthFor(encryption, keyLength))
         if (integrity != null) builder.addIntegrityAlgorithm(integrity)
         return builder.build()
     }
@@ -164,51 +178,51 @@ object Ikev2Proposals {
      * separate proposals. Combined mode ciphers come without an integrity
      * algorithm, that pairing is rejected by the platform.
      */
-    fun defaultIkeVariants(): List<IkeSaProposal> = listOf(
-        ikeProposal(
+    fun defaultIkeVariants(): List<IkeSaProposal> = listOfNotNull(
+        safe { ikeProposal(
             SaProposal.ENCRYPTION_ALGORITHM_AES_CBC, 256,
             SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA2_512_256,
             SaProposal.PSEUDORANDOM_FUNCTION_SHA2_512,
             SaProposal.DH_GROUP_2048_BIT_MODP,
-        ),
-        ikeProposal(
+        ) },
+        safe { ikeProposal(
             SaProposal.ENCRYPTION_ALGORITHM_AES_CBC, 256,
             SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA2_512_256,
             SaProposal.PSEUDORANDOM_FUNCTION_SHA2_512,
             SaProposal.DH_GROUP_CURVE_25519,
-        ),
-        ikeProposal(
+        ) },
+        safe { ikeProposal(
             SaProposal.ENCRYPTION_ALGORITHM_AES_CBC, 128,
             SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA2_256_128,
             SaProposal.PSEUDORANDOM_FUNCTION_SHA2_256,
             SaProposal.DH_GROUP_2048_BIT_MODP,
-        ),
-        ikeProposal(
+        ) },
+        safe { ikeProposal(
             SaProposal.ENCRYPTION_ALGORITHM_AES_GCM_16, 256, null,
             SaProposal.PSEUDORANDOM_FUNCTION_SHA2_256,
             SaProposal.DH_GROUP_2048_BIT_MODP,
-        ),
-        ikeProposal(
+        ) },
+        safe { ikeProposal(
             SaProposal.ENCRYPTION_ALGORITHM_AES_GCM_16, 256, null,
             SaProposal.PSEUDORANDOM_FUNCTION_SHA2_256,
             SaProposal.DH_GROUP_CURVE_25519,
-        ),
-        ikeProposal(
+        ) },
+        safe { ikeProposal(
             SaProposal.ENCRYPTION_ALGORITHM_AES_GCM_16, 128, null,
             SaProposal.PSEUDORANDOM_FUNCTION_SHA2_256,
             SaProposal.DH_GROUP_2048_BIT_MODP,
-        ),
-        ikeProposal(
+        ) },
+        safe { ikeProposal(
             SaProposal.ENCRYPTION_ALGORITHM_CHACHA20_POLY1305, 256, null,
             SaProposal.PSEUDORANDOM_FUNCTION_SHA2_256,
             SaProposal.DH_GROUP_2048_BIT_MODP,
-        ),
-        ikeProposal(
+        ) },
+        safe { ikeProposal(
             SaProposal.ENCRYPTION_ALGORITHM_AES_CTR, 256,
             SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA2_256_128,
             SaProposal.PSEUDORANDOM_FUNCTION_SHA2_256,
             SaProposal.DH_GROUP_2048_BIT_MODP,
-        ),
+        ) },
     )
 
     /**
@@ -216,22 +230,22 @@ object Ikev2Proposals {
      *
      * One transform per type, the alternatives are separate proposals.
      */
-    fun defaultChildVariants(): List<ChildSaProposal> = listOf(
-        childProposal(
+    fun defaultChildVariants(): List<ChildSaProposal> = listOfNotNull(
+        safe { childProposal(
             SaProposal.ENCRYPTION_ALGORITHM_AES_CBC, 256,
             SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA2_512_256,
-        ),
-        childProposal(
+        ) },
+        safe { childProposal(
             SaProposal.ENCRYPTION_ALGORITHM_AES_CBC, 128,
             SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA2_256_128,
-        ),
-        childProposal(
+        ) },
+        safe { childProposal(
             SaProposal.ENCRYPTION_ALGORITHM_AES_CTR, 256,
             SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA2_256_128,
-        ),
-        childProposal(SaProposal.ENCRYPTION_ALGORITHM_AES_GCM_16, 256, null),
-        childProposal(SaProposal.ENCRYPTION_ALGORITHM_AES_GCM_16, 128, null),
-        childProposal(SaProposal.ENCRYPTION_ALGORITHM_CHACHA20_POLY1305, 256, null),
+        ) },
+        safe { childProposal(SaProposal.ENCRYPTION_ALGORITHM_AES_GCM_16, 256, null) },
+        safe { childProposal(SaProposal.ENCRYPTION_ALGORITHM_AES_GCM_16, 128, null) },
+        safe { childProposal(SaProposal.ENCRYPTION_ALGORITHM_CHACHA20_POLY1305, 256, null) },
     )
 
     /**

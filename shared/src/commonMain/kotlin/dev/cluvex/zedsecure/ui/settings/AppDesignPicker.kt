@@ -76,12 +76,6 @@ fun AppDesignPicker(selected: AppDesign, onSelect: (AppDesign) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 DesignCard(
-                    name = stringResource(Res.string.home_design_bento),
-                    selected = selected == AppDesign.Bento,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onSelect(AppDesign.Bento) },
-                ) { BentoPreviewCard() }
-                DesignCard(
                     name = stringResource(Res.string.home_design_pixel),
                     selected = selected == AppDesign.Pixel,
                     modifier = Modifier.weight(1f),
@@ -242,13 +236,6 @@ private fun DesignCard(
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             color = if (selected) cs.primary else cs.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun BentoPreviewCard() {
-    Box(Modifier.fillMaxSize().background(dev.cluvex.zedsecure.ui.bento.Bento.colors.ground)) {
-        dev.cluvex.zedsecure.ui.bento.BentoDesignPreview()
     }
 }
 

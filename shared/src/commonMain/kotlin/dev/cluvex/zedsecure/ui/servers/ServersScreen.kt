@@ -170,8 +170,7 @@ fun ServersScreen(
     val scope = rememberCoroutineScope()
     val entranceStart = remember { System.currentTimeMillis() }
     val design = dev.cluvex.zedsecure.ui.theme.LocalAppDesign.current
-    val bento = design == dev.cluvex.zedsecure.domain.model.AppDesign.Bento
-    val springIn = !reduceMotion && (design == dev.cluvex.zedsecure.domain.model.AppDesign.Pixel || bento)
+    val springIn = !reduceMotion && design == dev.cluvex.zedsecure.domain.model.AppDesign.Pixel
     var query by rememberSaveable { mutableStateOf("") }
     val lockedCannotShare = stringResource(Res.string.locked_cannot_share)
     val subAutoNamePattern = stringResource(Res.string.sub_auto_name)
@@ -347,6 +346,7 @@ fun ServersScreen(
     val subscriptions by repository.subscriptions.collectAsStateWithLifecycle()
     val activeId by repository.activeId.collectAsStateWithLifecycle()
     val markers by repository.markers.collectAsStateWithLifecycle()
+    val listLayout by repository.layout.collectAsStateWithLifecycle()
 
     var foxyImporting by remember { mutableStateOf(false) }
     LaunchedEffect(addRequest) {
@@ -846,58 +846,7 @@ fun ServersScreen(
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
             Spacer(Modifier.height(8.dp))
-            if (bento) {
-                dev.cluvex.zedsecure.ui.bento.BentoTopBar(title = stringResource(Res.string.nav_servers)) {
-                    Box {
-                        if (testing) {
-                            dev.cluvex.zedsecure.ui.bento.BentoIconButton(
-                                Res.drawable.ic_close,
-                                stringResource(Res.string.ping_stop),
-                                { PingCoordinator.cancel() },
-                            )
-                        } else {
-                            dev.cluvex.zedsecure.ui.bento.BentoIconButton(
-                                Res.drawable.ic_speed,
-                                stringResource(Res.string.ping_test),
-                                { pingMenu = true },
-                                modifier = Modifier.tourTarget(TourTargets.SERVERS_PING),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = pingMenu,
-                            onDismissRequest = { pingMenu = false },
-                            shape = MaterialTheme.shapes.largeIncreased,
-                        ) {
-                            pingMenuItems()
-                        }
-                    }
-                    Box {
-                        dev.cluvex.zedsecure.ui.bento.BentoIconButton(
-                            Res.drawable.ic_more_vert,
-                            stringResource(Res.string.servers_actions),
-                            { overflowOpen = true },
-                            modifier = Modifier.tourTarget(TourTargets.SERVERS_MORE),
-                        )
-                        DropdownMenu(
-                            expanded = overflowOpen,
-                            onDismissRequest = { overflowOpen = false },
-                            shape = MaterialTheme.shapes.largeIncreased,
-                        ) {
-                            overflowItems()
-                        }
-                    }
-                    // Rdx: the add button lives at the bottom now, like the
-                    // other themes (see the bottom-end MotifButton below).
-                }
-                if (servers.isNotEmpty()) {
-                    dev.cluvex.zedsecure.ui.bento.BentoSearchField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = stringResource(Res.string.bento_search_servers),
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-                    )
-                }
-            } else Row(
+            Row(
                 Modifier.fillMaxWidth().padding(end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1097,16 +1046,6 @@ fun ServersScreen(
                 }
             }
 
-            if (subscriptions.isEmpty() && bento) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    dev.cluvex.zedsecure.ui.bento.BentoChip(
-                        label = stringResource(Res.string.subs_title),
-                        selected = false,
-                        onClick = { showSubs = true },
-                        modifier = Modifier.tourTarget(TourTargets.SERVERS_SUBS),
-                    )
-                }
-            }
             // Rdx: "All"/"Manual" tabs are permanent; subs add themselves when imported.
             run {
                 val counts = remember(servers) { servers.groupingBy { it.subscriptionId }.eachCount() }
@@ -1138,16 +1077,6 @@ fun ServersScreen(
                             selected = groupIndex == 1,
                             onClick = { groupIndex = 1 },
                         )
-                    }
-                    if (bento) {
-                        item(key = "group-subs") {
-                            dev.cluvex.zedsecure.ui.bento.BentoChip(
-                                label = stringResource(Res.string.subs_title),
-                                selected = false,
-                                onClick = { showSubs = true },
-                                modifier = Modifier.tourTarget(TourTargets.SERVERS_SUBS),
-                            )
-                        }
                     }
                     itemsIndexed(subscriptions, key = { _, sub -> sub.id }) { index, sub ->
                         var menuOpen by remember { mutableStateOf(false) }
@@ -1302,14 +1231,15 @@ fun ServersScreen(
                 )
             } else {
                 val gridPadding = PaddingValues(
-                    start = if (bento) 16.dp else 20.dp,
-                    end = if (bento) 16.dp else 20.dp,
-                    top = if (bento) 4.dp else 0.dp,
-                    bottom = contentPadding.calculateBottomPadding() + if (bento) 16.dp else 88.dp,
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 0.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 88.dp,
                 )
 
                 val card: @Composable (VpnProfile, Int, Int, Boolean) -> Unit = { profile, position, count, inGroup ->
-                    val shownName = if (inGroup) dev.cluvex.zedsecure.data.net.RdxNames.protocolPart(profile.name) else profile.name
+                    val renamed = dev.cluvex.zedsecure.data.config.LayoutPlanner.displayName(profile.name, listLayout)
+                    val shownName = if (inGroup) dev.cluvex.zedsecure.data.net.RdxNames.protocolPart(renamed) else renamed
                     val onCardClick = {
                         if (selecting) {
                             selected = if (profile.id in selected) selected - profile.id
@@ -1358,72 +1288,32 @@ fun ServersScreen(
                         if (confirmRemove) deleteTarget = profile else repository.remove(profile.id)
                     }
                     val subscriptionName = subscriptions.firstOrNull { it.id == profile.subscriptionId }?.name
-                    if (bento) {
-                        val typeLabel = if (profile.isCustom) stringResource(Res.string.servers_custom_config) else profile.transportLabel
-                        dev.cluvex.zedsecure.ui.bento.BentoServerRow(
-                            name = shownName,
-                            pingApprox = profile.pingApprox,
-                            gaming = dev.cluvex.zedsecure.data.net.RdxNames.isGaming(profile.name),
-                            detail = if (groupIndex == 0 && subscriptionName != null) {
-                                typeLabel.removeSuffix(" · sing-box") + " · " + subscriptionName +
-                                    if (typeLabel.endsWith(" · sing-box")) " · sing-box" else ""
-                            } else {
-                                typeLabel
-                            },
-                            country = dev.cluvex.zedsecure.domain.config.ProfileCountry.of(profile),
-                            protocol = profile.protocol,
-                            pingMs = profile.lastPingMs,
-                            showPing = personalization.showServerPing,
-                            active = profile.id == activeId,
-                            selecting = selecting,
-                            selected = profile.id in selected,
-                            shape = if (twoColumns) dev.cluvex.zedsecure.ui.bento.BentoShapes.small()
-                            else dev.cluvex.zedsecure.ui.bento.BentoShapes.row(position, count),
-                            onClick = onCardClick,
-                            modifier = if (twoColumns) Modifier.fillMaxHeight() else Modifier,
-                        ) { close ->
-                            ServerMenuItems(
-                                profile = profile,
-                                shareLink = shareLink,
-                                onShare = onShare,
-                                onShareQr = onShareQr,
-                                onEdit = onEdit,
-                                onRename = onRename,
-                                onMoveGroup = onMoveGroup,
-                                onPingTcp = onPingTcp,
-                                onPingReal = onPingReal,
-                                onDelete = onDelete,
-                                close = close,
-                            )
-                        }
-                    } else {
-                        ServerCard(
-                            modifier = if (twoColumns) Modifier.fillMaxHeight() else Modifier,
-                            profile = profile,
-                            active = profile.id == activeId,
-                            personalization = personalization,
-                            subscriptionName = subscriptionName,
-                            marker = markers.resolveMarker(
-                                profile.name,
-                                (dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name) ?: profile.countryCode),
-                                subscriptions.firstOrNull { it.id == profile.subscriptionId }?.url,
-                            ),
-                            selecting = selecting,
-                            isSelected = profile.id in selected,
-                            onClick = onCardClick,
-                            shareLink = shareLink,
-                            onShare = onShare,
-                            onShareQr = onShareQr,
-                            onRename = onRename,
-                            onEdit = onEdit,
-                            onMoveGroup = onMoveGroup,
-                            onPingTcp = onPingTcp,
-                            onPingReal = onPingReal,
-                            onDelete = onDelete,
-                            displayName = shownName,
-                            showFlag = !inGroup,
-                        )
-                    }
+                    ServerCard(
+                        modifier = if (twoColumns) Modifier.fillMaxHeight() else Modifier,
+                        profile = profile,
+                        active = profile.id == activeId,
+                        personalization = personalization,
+                        subscriptionName = subscriptionName,
+                        marker = markers.resolveMarker(
+                            profile.name,
+                            (dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name) ?: profile.countryCode),
+                            subscriptions.firstOrNull { it.id == profile.subscriptionId }?.url,
+                        ),
+                        selecting = selecting,
+                        isSelected = profile.id in selected,
+                        onClick = onCardClick,
+                        shareLink = shareLink,
+                        onShare = onShare,
+                        onShareQr = onShareQr,
+                        onRename = onRename,
+                        onEdit = onEdit,
+                        onMoveGroup = onMoveGroup,
+                        onPingTcp = onPingTcp,
+                        onPingReal = onPingReal,
+                        onDelete = onDelete,
+                        displayName = shownName,
+                        showFlag = !inGroup,
+                    )
                 }
 
                 val gridState = rememberLazyGridState()
@@ -1452,24 +1342,10 @@ fun ServersScreen(
                         columns = GridCells.Fixed(if (twoColumns) 2 else 1),
                         modifier = Modifier.fillMaxSize().then(groupSwipe),
                         contentPadding = gridPadding,
-                        horizontalArrangement = Arrangement.spacedBy(if (bento) 8.dp else personalization.density.gapDp.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (bento && !twoColumns) 2.dp else if (bento) 8.dp else personalization.density.gapDp.dp),
+                        horizontalArrangement = Arrangement.spacedBy(personalization.density.gapDp.dp),
+                        verticalArrangement = Arrangement.spacedBy(personalization.density.gapDp.dp),
                     ) {
-                        if (bento && openSubscription != null) {
-                            item(key = "provider-${openSubscription.id}", span = { GridItemSpan(maxLineSpan) }) {
-                                dev.cluvex.zedsecure.ui.bento.BentoProviderCard(
-                                    sub = openSubscription,
-                                    serverCount = shown.size,
-                                    updatedAgo = dev.cluvex.zedsecure.ui.bento.bentoUpdatedAgo(openSubscription.lastUpdated),
-                                    updating = updatingSubId == openSubscription.id,
-                                    onUpdate = { updateSubscription(openSubscription) },
-                                    onManage = { showSubs = true },
-                                    onOpenUrl = { platform.openUri(it) },
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                )
-                            }
-                        }
-                        if (!bento && openSubscription != null) {
+                        if (openSubscription != null) {
                             item(key = "provider-${openSubscription.id}", span = { GridItemSpan(maxLineSpan) }) {
                                 // The Bento card itself, in every theme: the
                                 // Material3 copy looked bare next to it (no
@@ -1503,47 +1379,78 @@ fun ServersScreen(
                                     },
                                     onDetails = { showAutoSheet = true },
                                     personalization = personalization,
-                                    modifier = if (bento) Modifier.padding(bottom = 8.dp) else Modifier,
+                                    modifier = Modifier,
                                 )
                             }
                         }
                         val needle = query.trim().lowercase()
-                        val visibleOrder = if (needle.isEmpty()) order else order.filter { p ->
+                        val layoutOrder = dev.cluvex.zedsecure.data.config.LayoutPlanner.visible(order, listLayout)
+                        val visibleOrder = if (needle.isEmpty()) layoutOrder else layoutOrder.filter { p ->
                             p.name.lowercase().contains(needle) || p.address.lowercase().contains(needle) ||
                                 p.transportLabel.lowercase().contains(needle) || p.protocol.lowercase().contains(needle)
                         }
                         // 3.8.27 beta: location view. One collapsible row per country; tapping it
                         // shows that country's configs (protocol names only) with their pings.
                         if (locationView && needle.isEmpty()) {
-                            val groups = dev.cluvex.zedsecure.data.net.PingQuality.groupByLocation(visibleOrder)
-                            groups.forEach { g ->
-                                val containsActive = g.members.any { it.id == activeId }
-                                val isOpen = g.key in expandedGroups || (containsActive && g.key !in collapsedGroups)
-                                item(key = "loc-${g.key}", span = { GridItemSpan(maxLineSpan) }) {
-                                    LocationGroupHeader(
-                                        group = g,
-                                        expanded = isOpen,
-                                        containsActive = containsActive,
-                                        showPing = personalization.showServerPing,
-                                        onToggle = {
-                                            if (isOpen) {
-                                                expandedGroups = expandedGroups - g.key
-                                                collapsedGroups = collapsedGroups + g.key
-                                            } else {
-                                                expandedGroups = expandedGroups + g.key
-                                                collapsedGroups = collapsedGroups - g.key
+                            // 3.8.27-beta.2: shape comes from the remote layout (see RemoteLayout):
+                            // a dropdown only for a location with several protocols, Foxy in its
+                            // own always-open section, single configs flat with their full name.
+                            val entries = dev.cluvex.zedsecure.data.config.LayoutPlanner.plan(visibleOrder, listLayout)
+                            entries.forEach { entry ->
+                                when (entry) {
+                                    is dev.cluvex.zedsecure.data.config.LayoutEntry.Single -> {
+                                        item(key = entry.profile.id, span = { GridItemSpan(1) }) {
+                                            Box(Modifier.then(if (twoColumns) Modifier.fillMaxHeight() else Modifier)) {
+                                                card(entry.profile, 0, 1, false)
                                             }
-                                        },
-                                    )
-                                }
-                                if (isOpen) {
-                                    gridItemsIndexed(g.members, key = { _, p -> p.id }) { position, profile ->
-                                        Box(
-                                            Modifier
-                                                .then(if (twoColumns) Modifier.fillMaxHeight() else Modifier)
-                                                .padding(start = if (twoColumns) 0.dp else 10.dp),
-                                        ) {
-                                            card(profile, position, g.members.size, true)
+                                        }
+                                    }
+                                    is dev.cluvex.zedsecure.data.config.LayoutEntry.Section -> {
+                                        item(key = "sec-${entry.key}", span = { GridItemSpan(maxLineSpan) }) {
+                                            LayoutSectionHeader(entry.title, entry.members.size)
+                                        }
+                                        gridItemsIndexed(entry.members, key = { _, p -> p.id }) { position, profile ->
+                                            Box(Modifier.then(if (twoColumns) Modifier.fillMaxHeight() else Modifier)) {
+                                                card(profile, position, entry.members.size, false)
+                                            }
+                                        }
+                                    }
+                                    is dev.cluvex.zedsecure.data.config.LayoutEntry.Group -> {
+                                        val g = entry
+                                        val containsActive = g.members.any { it.id == activeId }
+                                        val isOpen = g.key in expandedGroups || (
+                                            g.key !in collapsedGroups && (
+                                                g.key in listLayout.expanded ||
+                                                    (containsActive && g.key !in listLayout.collapsed)
+                                                )
+                                            )
+                                        item(key = "loc-${g.key}", span = { GridItemSpan(maxLineSpan) }) {
+                                            LocationGroupHeader(
+                                                group = g,
+                                                expanded = isOpen,
+                                                containsActive = containsActive,
+                                                showPing = personalization.showServerPing,
+                                                onToggle = {
+                                                    if (isOpen) {
+                                                        expandedGroups = expandedGroups - g.key
+                                                        collapsedGroups = collapsedGroups + g.key
+                                                    } else {
+                                                        expandedGroups = expandedGroups + g.key
+                                                        collapsedGroups = collapsedGroups - g.key
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        if (isOpen) {
+                                            gridItemsIndexed(g.members, key = { _, p -> p.id }) { position, profile ->
+                                                Box(
+                                                    Modifier
+                                                        .then(if (twoColumns) Modifier.fillMaxHeight() else Modifier)
+                                                        .padding(start = if (twoColumns) 0.dp else 10.dp),
+                                                ) {
+                                                    card(profile, position, g.members.size, true)
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1602,7 +1509,7 @@ fun ServersScreen(
             )
         }
 
-        if (!bento) Column(
+        Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
@@ -1670,25 +1577,6 @@ fun ServersScreen(
             }
         }
 
-        // Bento: the add button sits at the bottom end, like the other
-        // themes, in the same Clover4Leaf motif shape and 56.dp size as
-        // the ping button opposite it.
-        if (bento) {
-            dev.cluvex.zedsecure.ui.bento.MotifButton(
-                shape = androidx.compose.material3.MaterialShapes.Clover4Leaf,
-                container = dev.cluvex.zedsecure.ui.bento.Bento.colors.lime,
-                content = dev.cluvex.zedsecure.ui.bento.Bento.colors.onLime,
-                icon = Res.drawable.ic_add,
-                label = stringResource(Res.string.servers_add),
-                onClick = { showAddSheet = true },
-                onLongClick = { importFromClipboard("") },
-                size = 56.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = contentPadding.calculateBottomPadding() + 14.dp)
-                    .tourTarget(TourTargets.SERVERS_ADD),
-            )
-        }
 
         // Ping button lives on the opposite edge (right in RTL) so it is within thumb
         // reach and the bottom row reads as balanced against the add cluster.
@@ -2549,17 +2437,6 @@ private fun GroupTab(
     onClick: () -> Unit,
     onMenu: (() -> Unit)? = null,
 ) {
-    if (dev.cluvex.zedsecure.ui.bento.Bento.active) {
-        dev.cluvex.zedsecure.ui.bento.BentoChip(
-            label = label,
-            selected = selected,
-            onClick = onClick,
-            onLongClick = onMenu,
-            trailing = count.toString(),
-            modifier = if (onMenu != null) Modifier.onSecondaryClick(onMenu) else Modifier,
-        )
-        return
-    }
     Surface(
         shape = RoundedCornerShape(50),
         color = if (selected) MaterialTheme.colorScheme.primary
@@ -2657,6 +2534,13 @@ private fun ServerCard(
                         )
                         Spacer(Modifier.width(6.dp))
                     }
+                    // 3.8.27-beta.2: a clean line mark for the protocol, in the text color.
+                    dev.cluvex.zedsecure.ui.components.ProtocolGlyph(
+                        mark = dev.cluvex.zedsecure.ui.components.ProtocolMarks.of(profile),
+                        color = if (active) onContainer else onContainer.copy(alpha = 0.78f),
+                        size = 16.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.titleMedium,
@@ -3281,15 +3165,46 @@ internal fun pingLabel(ping: Int, approx: Boolean): String = when {
 /** Small lime tag for the gaming WireGuard. */
 @Composable
 internal fun GamingTag() {
-    val c = dev.cluvex.zedsecure.ui.bento.Bento.colors
+    // RDX lime with near-black text: about 15:1 contrast, readable in every theme.
     Box(
-        Modifier.height(18.dp).clip(RoundedCornerShape(9.dp)).background(c.lime).padding(horizontal = 7.dp),
+        Modifier.height(18.dp).clip(RoundedCornerShape(9.dp)).background(RdxLime).padding(horizontal = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             "گیمینگ",
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-            color = c.onLime,
+            color = RdxOnLime,
+            maxLines = 1,
+        )
+    }
+}
+
+internal val RdxLime = androidx.compose.ui.graphics.Color(0xFFC7F24E)
+internal val RdxOnLime = androidx.compose.ui.graphics.Color(0xFF16190C)
+
+/** Title row of an always-open section of the location view (Foxy). */
+@Composable
+internal fun LayoutSectionHeader(title: String, count: Int) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(width = 3.dp, height = 16.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "$count",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
     }
@@ -3298,14 +3213,16 @@ internal fun GamingTag() {
 /** One collapsible country row of the location view. */
 @Composable
 internal fun LocationGroupHeader(
-    group: dev.cluvex.zedsecure.data.net.PingQuality.LocationGroup,
+    group: dev.cluvex.zedsecure.data.config.LayoutEntry.Group,
     expanded: Boolean,
     containsActive: Boolean,
     showPing: Boolean,
     onToggle: () -> Unit,
 ) {
     val rotation by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
-    val title = group.code?.let { countryName(it) } ?: "سایر"
+    val title = group.title?.takeIf { it.isNotBlank() }
+        ?: group.code?.let { countryName(it) + (group.suffix?.let { n -> " $n" } ?: "") }
+        ?: "سایر"
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = if (containsActive) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,

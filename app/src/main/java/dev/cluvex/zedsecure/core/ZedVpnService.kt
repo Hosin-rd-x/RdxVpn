@@ -58,7 +58,6 @@ class ZedVpnService : VpnService() {
     private var livePromotion: Boolean = true
     private var notifChip: dev.cluvex.zedsecure.domain.model.NotifChip =
         dev.cluvex.zedsecure.domain.model.NotifChip.Speed
-    private var bentoCard: Boolean = false
     private var psiphon: PsiphonController? = null
     private var dnsTunnel: DnsTunnelController? = null
     private var masterDns: MasterDnsController? = null
@@ -321,12 +320,6 @@ class ZedVpnService : VpnService() {
         showSpeed = settings.speedInNotification
         livePromotion = settings.liveNotification
         notifChip = settings.notifChip
-        // The style the user picked decides the card: Live Update used to
-        // veto it (liveNotification defaults to true), so the Bento card
-        // never rendered even though Bento is the default style. Promoted
-        // ongoing is already suppressed for the card in build()
-        // (livePromotion && !bentoCard), so nothing else has to change.
-        bentoCard = settings.notifStyle == dev.cluvex.zedsecure.domain.model.NotifStyle.Bento
         val iface = settings.vpnInterfaceAddress
         hevIpv4 = iface.ipv4Client
         hevIpv6 = if (settings.enableIpv6) iface.ipv6Client else null
@@ -540,7 +533,7 @@ class ZedVpnService : VpnService() {
             if (shim.start() && bridge(descriptor, SHIM_PORT, tunMtu, udpOverTcp = true)) {
                 finishConnected()
             } else {
-                stopEverything()
+                if (!staleStart(descriptor)) stopEverything()
             }
         }
     }
@@ -563,7 +556,7 @@ class ZedVpnService : VpnService() {
                     if (shim.start() && bridge(descriptor, SHIM_PORT, tunMtu, udpOverTcp = true)) {
                         finishConnected()
                     } else {
-                        stopEverything()
+                        if (!staleStart(descriptor)) stopEverything()
                     }
                 }
             },
@@ -646,7 +639,7 @@ class ZedVpnService : VpnService() {
         val shim = SocksTunBridge("127.0.0.1", SHIM_PORT, "127.0.0.1", upstreamPort, dnsHost = dns)
         socksShim = shim
         if (!shim.start() || !bridge(descriptor, SHIM_PORT, tunMtu, udpOverTcp = true)) {
-            stopEverything(); return
+            if (!staleStart(descriptor)) stopEverything(); return
         }
 
         if (!TunnelReadiness.verify(SHIM_PORT)) {
@@ -705,7 +698,7 @@ class ZedVpnService : VpnService() {
         if (shim.start() && bridge(descriptor, SHIM_PORT, tunMtu, udpOverTcp = true)) {
             finishConnected()
         } else {
-            stopEverything()
+            if (!staleStart(descriptor)) stopEverything()
         }
     }
 
@@ -1264,7 +1257,7 @@ class ZedVpnService : VpnService() {
             if (!bridge(descriptor, AetherBinary.SOCKS_PORT, tunMtu)) return@launch
             if (aetherProcess?.isAlive != true) {
                 VpnManager.onError(getString(R.string.engine_failed_tunnel))
-                stopEverything(); return@launch
+                if (!staleStart(descriptor)) stopEverything(); return@launch
             }
             VpnManager.activeSocksPort = AetherBinary.SOCKS_PORT
             finishConnected()
@@ -1819,6 +1812,10 @@ class ZedVpnService : VpnService() {
         if (proc != null) runCatching { AetherBinary.stop(proc) }
     }
 
+    /** True when a newer start replaced this start's tun; such a start must not stop the service. */
+    private fun staleStart(descriptor: ParcelFileDescriptor?): Boolean =
+        descriptor != null && (descriptor !== tun || runCatching { descriptor.fd }.getOrDefault(-1) < 0)
+
     private fun bridge(
         descriptor: ParcelFileDescriptor?,
         socksPort: Int,
@@ -1830,6 +1827,14 @@ class ZedVpnService : VpnService() {
         // Proxy-only mode: no TUN interface exists; the engine's local SOCKS
         // port is the whole point, so there is nothing to bridge.
         if (descriptor == null) return true
+        // 3.8.27-beta.2 (log kqrf2gj9): a newer start had already replaced and closed
+        // this start's tun ("Already closed" in getFd). The old start then reported a
+        // tunnel failure and stopped everything, killing the newer, healthy start too.
+        // A superseded start now just steps aside.
+        if (staleStart(descriptor)) {
+            LogBus.append("W/tun this start's interface was replaced by a newer start; leaving it to that one")
+            return false
+        }
 
         val startHev = {
             HevTunCore.start(
@@ -1883,6 +1888,7 @@ class ZedVpnService : VpnService() {
                     LogBus.append("W/tun zeptun carried nothing (${ZepTunCore.stats()}), switching to hev")
                     Log.w(TAG, "zeptun carried nothing (${ZepTunCore.stats()}); switching to hev")
                     ZepTunCore.stop()
+                    if (staleStart(descriptor)) return@launch
                     if (!startHev()) {
                         VpnManager.onError(getString(R.string.engine_failed_tunnel))
                         stopEverything()
@@ -1892,6 +1898,11 @@ class ZedVpnService : VpnService() {
         }
 
         if (ok && udpOverTcp) VpnManager.activeSocksPort = socksPort
+        if (!ok && staleStart(descriptor)) {
+            // The tun was replaced while this start was bridging (the race in kqrf2gj9).
+            LogBus.append("W/tun this start's interface was closed by a newer start during bridging; leaving it to that one")
+            return false
+        }
         if (!ok) {
             VpnManager.onError(getString(R.string.engine_failed_tunnel))
             stopEverything()
@@ -2141,7 +2152,6 @@ class ZedVpnService : VpnService() {
         showSpeed = showSpeed,
         livePromotion = livePromotion,
         chip = notifChip,
-        bentoCard = bentoCard,
     )
 
     private var lastUidRx = -1L
@@ -2413,7 +2423,7 @@ class ZedVpnService : VpnService() {
         notifSettingsJob = scope.launch {
             repository.settings
                 .map { s ->
-                    listOf(s.speedInNotification, s.liveNotification, s.notifChip, s.notifStyle, s.appDesign, s.bento.palette, s.accentColor, s.dynamicColor)
+                    listOf(s.speedInNotification, s.liveNotification, s.notifChip, s.notifStyle, s.appDesign, s.accentColor, s.dynamicColor)
                 }
                 .distinctUntilChanged()
                 .drop(1)
@@ -2422,7 +2432,6 @@ class ZedVpnService : VpnService() {
                     showSpeed = s.speedInNotification
                     livePromotion = s.liveNotification
                     notifChip = s.notifChip
-                    bentoCard = s.notifStyle == dev.cluvex.zedsecure.domain.model.NotifStyle.Bento
                     if (connected) notify(connectedNotification(lastDownBps, lastUpBps, lastTotalDown, lastTotalUp))
                 }
         }
@@ -2892,7 +2901,7 @@ class ZedVpnService : VpnService() {
             if (shim.start() && bridge(descriptor, LocalPorts.SHIM, tunMtu, udpOverTcp = true)) {
                 finishConnected()
             } else {
-                stopEverything()
+                if (!staleStart(descriptor)) stopEverything()
             }
         }
 
@@ -2999,7 +3008,7 @@ class ZedVpnService : VpnService() {
                     VpnManager.activeSocksPort = port
                     finishConnected()
                 } else {
-                    stopEverything()
+                    if (!staleStart(descriptor)) stopEverything()
                 }
             }
         }

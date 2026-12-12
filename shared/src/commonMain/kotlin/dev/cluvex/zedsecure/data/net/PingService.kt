@@ -7,6 +7,8 @@ import dev.cluvex.zedsecure.domain.config.CustomConfig
 import dev.cluvex.zedsecure.domain.config.VpnProfile
 import dev.cluvex.zedsecure.platform.currentTimeMillis
 import dev.cluvex.zedsecure.platform.httpTimedTransfer
+import dev.cluvex.zedsecure.platform.ikeSaInitMillis
+import dev.cluvex.zedsecure.platform.wireguardHandshakeMillis
 import dev.cluvex.zedsecure.platform.tcpConnectMillis
 import dev.cluvex.zedsecure.platform.sstpProbeMillis
 import dev.cluvex.zedsecure.platform.tlsHandshakeMillis
@@ -144,8 +146,20 @@ object PingService {
             return Measured(ms, approx = false)
         }
         if (profile.isRdxWg) {
-            // Per-device WireGuard: TCP to the registration port on the same server.
+            // 3.8.27-beta.2: a real WireGuard handshake with this install's own key once
+            // it is registered; before the first connect only the registration port
+            // can be timed, which stays marked as an estimate.
+            wireguardLinkOf(profile)?.let { wg ->
+                val ms = wireguardPing(profile, wg)
+                if (ms > 0) return Measured(ms, approx = false)
+            }
             return Measured(approxHostPing(profile.address, profile.port), approx = true)
+        }
+        if (profile.protocol == "WIREGUARD") {
+            wireguardLinkOf(profile)?.let { wg ->
+                val ms = wireguardPing(profile, wg)
+                if (ms > 0) return Measured(ms, approx = false)
+            }
         }
         if (profile.isSstp) {
             val ms = if (useRealDelay) measureProfile(profile, url, chainConfig) else tcpPing(profile.address, profile.port)
@@ -155,8 +169,12 @@ object PingService {
         if (profile.isPsiphon) return Measured(firstAnswer(PSIPHON_HINTS), approx = true)
         if (profile.isTor) return Measured(firstAnswer(TOR_HINTS), approx = true)
         if (profile.isIkev2) {
-            // IKEv2 runs on UDP 500/4500; estimate with TCP to the same host.
-            return Measured(approxHostPing(profile.address, 443), approx = true)
+            // 3.8.27-beta.2: the IKE daemon's own answer to IKE_SA_INIT on UDP 500 (exact);
+            // TCP to the same host only when it stays silent.
+            val host = profile.ikev2Settings()?.server?.takeIf { it.isNotBlank() } ?: profile.address
+            val ike = runCatching { ikeSaInitMillis(host, 500, UDP_PROBE_TIMEOUT_MS) }.getOrDefault(-1L)
+            if (ike > 0) return Measured(ike, approx = false)
+            return Measured(approxHostPing(host, 443), approx = true)
         }
         if (profile.isCrossChain || profile.isProxyChain) {
             val ms = if (useRealDelay || profile.isProxyChain) measureProfile(profile, url, chainConfig) else -1L
@@ -185,7 +203,15 @@ object PingService {
             val ms = tcpPing(profile.address, profile.port)
             if (ms > 0) return Measured(ms, approx = false)
         }
-        // UDP-only (WireGuard, Hysteria2, TUIC, MASQUE...) or TCP failed: estimate.
+        // 3.8.27-beta.2: UDP-only protocols (Hysteria2, TUIC, MASQUE...) cannot be timed
+        // with TCP, so ask the core for a real delay before falling back to an estimate.
+        if (!tcpCapable && !profile.isCustom && profile.protocol in UDP_OUTBOUND_PROTOCOLS &&
+            profile.protocol != "AMNEZIAWG"
+        ) {
+            val ms = runCatching { measureProfile(profile, url, chainConfig) }.getOrDefault(-1L)
+            if (ms > 0) return Measured(ms, approx = false)
+        }
+        // TCP failed or nothing above could time it: estimate.
         val est = approxHostPing(profile.address, null)
         return Measured(est, approx = est > 0)
     }
@@ -350,6 +376,38 @@ object PingService {
         return members.mapNotNull { it.lastPingMs?.takeIf { ms -> ms > 0 } }.minOrNull()
     }
 
+    /** The runnable wireguard:// link: the cached per-device peer for rdxwg, the link itself otherwise. */
+    private fun wireguardLinkOf(profile: VpnProfile): String? {
+        val link = (profile.source as? dev.cluvex.zedsecure.domain.config.ProfileSource.Link)?.link ?: return null
+        if (profile.isRdxWg) {
+            val parsed = dev.cluvex.zedsecure.domain.config.RdxWgLink.parseOrNull(link) ?: return null
+            return dev.cluvex.zedsecure.domain.config.RdxWgLink.cachedWireguardLink(parsed)
+        }
+        return link.takeIf { profile.protocol == "WIREGUARD" }
+    }
+
+    /**
+     * Real WireGuard handshake time. Never probed for the config that is connected
+     * right now: a second handshake with the same key would make the server move the
+     * live session to the probe's address. The live tunnel's own delay is used then.
+     */
+    private suspend fun wireguardPing(profile: VpnProfile, wgLink: String): Long {
+        val st = VpnManager.status.value
+        if (st.serverName == profile.name && st.state != dev.cluvex.zedsecure.domain.model.ConnectionState.Idle) {
+            return runCatching { realDelayOfActiveConnection() }.getOrDefault(-1L)
+        }
+        val server = runCatching { dev.cluvex.zedsecure.domain.config.ConfigParser.parse(wgLink) }.getOrNull() ?: return -1L
+        if (server.secretKey.isBlank() || server.peerPublicKey.isBlank() || server.port !in 1..65535) return -1L
+        val ms = runCatching {
+            wireguardHandshakeMillis(
+                server.address.trim().removePrefix("[").removeSuffix("]"),
+                server.port, server.secretKey, server.peerPublicKey, server.reserved, UDP_PROBE_TIMEOUT_MS,
+            )
+        }.getOrDefault(-1L)
+        if (ms <= 0) LogBus.append("W/Ping no WireGuard handshake answer from ${server.address}:${server.port} for ${profile.name}")
+        return ms
+    }
+
     private suspend fun measureProfile(
         profile: VpnProfile,
         url: String,
@@ -426,6 +484,8 @@ object PingService {
         if (profile.isSingBoxConfig) return false
         return profile.protocol !in UDP_OUTBOUND_PROTOCOLS
     }
+
+    private const val UDP_PROBE_TIMEOUT_MS = 1_500
 
     private val UDP_OUTBOUND_PROTOCOLS = setOf("WIREGUARD", "AMNEZIAWG", "HYSTERIA", "MASQUE")
 

@@ -22,10 +22,13 @@ class Ikev2EventReceiver : BroadcastReceiver() {
             PlatformVpnManager.EXTRA_VPN_PROFILE_STATE, VpnProfileState::class.java,
         ))?.state
         Log.i(TAG, "VPN event category=$category errorClass=$errorClass errorCode=$errorCode state=$state")
-        LogBus.append("I/IKEv2 platform event: ${category ?: "state"} state=$state")
+        LogBus.append("I/IKEv2 platform event: ${category ?: "state"} state=$state errorClass=$errorClass errorCode=$errorCode")
 
         if (category == PlatformVpnManager.CATEGORY_EVENT_IKE_ERROR) {
             LogBus.append("E/IKEv2 the gateway answered with IKE error $errorCode (${ikeErrorName(errorCode)})")
+        }
+        if (category == PlatformVpnManager.CATEGORY_EVENT_NETWORK_ERROR) {
+            LogBus.append("E/IKEv2 network error $errorCode (${networkErrorName(errorCode)})")
         }
         val reason: String? = when (category) {
             PlatformVpnManager.CATEGORY_EVENT_IKE_ERROR -> ikeErrorReason(context, errorCode)
@@ -65,6 +68,14 @@ class Ikev2EventReceiver : BroadcastReceiver() {
         IkeProtocolException.ERROR_TYPE_INVALID_SYNTAX -> "INVALID_SYNTAX"
         IkeProtocolException.ERROR_TYPE_NO_ADDITIONAL_SAS -> "NO_ADDITIONAL_SAS"
         IkeProtocolException.ERROR_TYPE_TEMPORARY_FAILURE -> "TEMPORARY_FAILURE"
+        else -> "code $code"
+    }
+
+    private fun networkErrorName(code: Int): String = when (code) {
+        PlatformVpnManager.ERROR_CODE_NETWORK_UNKNOWN_HOST -> "UNKNOWN_HOST"
+        PlatformVpnManager.ERROR_CODE_NETWORK_PROTOCOL_TIMEOUT -> "PROTOCOL_TIMEOUT (the gateway stopped answering)"
+        PlatformVpnManager.ERROR_CODE_NETWORK_LOST -> "NETWORK_LOST"
+        PlatformVpnManager.ERROR_CODE_NETWORK_IO -> "IO"
         else -> "code $code"
     }
 

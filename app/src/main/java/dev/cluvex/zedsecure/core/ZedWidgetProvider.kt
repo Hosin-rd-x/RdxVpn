@@ -157,7 +157,7 @@ open class ZedWidgetProvider : AppWidgetProvider() {
                     },
                 ),
                 server = BidiText.auto(name),
-                flag = flagOf(profile?.countryCode),
+                flag = flagOf(profile?.let { dev.cluvex.zedsecure.domain.config.ProfileCountry.of(it) }),
                 engine = profile?.engineLabel,
                 down = rate(s.downloadBps),
                 up = rate(s.uploadBps),
@@ -255,9 +255,6 @@ open class ZedWidgetProvider : AppWidgetProvider() {
                 androidx.compose.ui.graphics.Color(ctx.getColor(android.R.color.system_accent1_500))
             } else {
                 dev.cluvex.zedsecure.ui.theme.accentSeed(settings.accentColor)
-            }
-            if (settings.appDesign == AppDesign.Bento) {
-                return fromBento(BentoPalettes.of(settings.bento.palette, night, seed, false))
             }
             val s = dev.cluvex.zedsecure.ui.theme.zedColorScheme(night, settings.accentColor, settings.colorStyle, settings.colorContrast)
             val primary = if (dynamic) seed else s.primary

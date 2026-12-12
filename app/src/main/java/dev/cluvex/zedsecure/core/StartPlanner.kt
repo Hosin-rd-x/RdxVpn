@@ -51,6 +51,45 @@ class StartPlanner(context: Context) {
         data class Foxy(val remark: String) : Plan
     }
 
+    /**
+     * 3.8.27-beta.2: the per-device WireGuard peer registered fine on the phone but
+     * the server never saw one handshake from it. The endpoint was a domain that the
+     * core had to resolve on its own (through its split DNS) before the first packet
+     * could leave. The registration itself already proved the system resolver works
+     * on this line, so the endpoint is resolved here, once per start, and handed to
+     * the core as an IP literal. Every step goes to the shared log.
+     */
+    private fun rdxWgRunnableLink(wg: String): String {
+        val server = runCatching { dev.cluvex.zedsecure.domain.config.ConfigParser.parse(wg) }.getOrElse {
+            LogBus.append("E/WireGuard rdxwg peer link did not parse: ${it.message}")
+            return wg
+        }
+        LogBus.append(
+            "I/WireGuard rdxwg peer ready: address=${server.localAddresses.joinToString(",")} " +
+                "endpoint=${server.address}:${server.port} mtu=${server.wireguardMtu ?: "-"} " +
+                "keepalive=${server.wireguardKeepalive ?: "-"}",
+        )
+        val host = server.address.trim().removePrefix("[").removeSuffix("]")
+        if (host.isEmpty() || isIpLiteral(host)) return wg
+        val ip = runCatching {
+            val all = InetAddress.getAllByName(host).toList()
+            (all.firstOrNull { it is Inet4Address } ?: all.firstOrNull())?.hostAddress
+        }.getOrNull()
+        if (ip.isNullOrBlank()) {
+            LogBus.append("W/WireGuard could not resolve $host; leaving it to the core")
+            return wg
+        }
+        LogBus.append("I/WireGuard endpoint $host resolved to $ip; handshake goes to $ip:${server.port}")
+        return runCatching { dev.cluvex.zedsecure.domain.config.ShareLink.build(server.copy(address = ip)) }
+            .getOrElse {
+                LogBus.append("W/WireGuard could not rebuild the peer link: ${it.message}")
+                wg
+            }
+    }
+
+    private fun isIpLiteral(host: String): Boolean =
+        host.contains(':') || host.split('.').let { parts -> parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 } }
+
     fun planActive(allowProxyOnly: Boolean): Plan = plan(configRepository.activeProfile(), allowProxyOnly)
 
     fun plan(profile0: VpnProfile?, allowProxyOnly: Boolean = true): Plan {
@@ -60,12 +99,15 @@ class StartPlanner(context: Context) {
         // then run the returned peer config on the normal WireGuard core.
         val profile = if (profile0.isRdxWg) {
             val link = (profile0.source as dev.cluvex.zedsecure.domain.config.ProfileSource.Link).link
+            LogBus.append("I/WireGuard rdxwg start for ${profile0.name}")
             val wg = try {
                 kotlinx.coroutines.runBlocking { dev.cluvex.zedsecure.data.net.RdxWgRegistrar.ensure(link) }
             } catch (e: dev.cluvex.zedsecure.domain.config.RdxWgException) {
+                LogBus.append("E/WireGuard rdxwg registration failed: ${e.message}")
                 configRepository.recordConnection(profile0.id, ok = false)
                 return Plan.Failure(e.persianMessage)
             } catch (e: Exception) {
+                LogBus.append("E/WireGuard rdxwg registration error: ${e.message}")
                 configRepository.recordConnection(profile0.id, ok = false)
                 return Plan.Failure(
                     dev.cluvex.zedsecure.domain.config.RdxWgException(
@@ -73,7 +115,8 @@ class StartPlanner(context: Context) {
                     ).persianMessage,
                 )
             }
-            VpnProfile.fromLink(wg, profile0.id, profile0.addedAt, subscriptionId = profile0.subscriptionId)
+            val runnable = rdxWgRunnableLink(wg)
+            VpnProfile.fromLink(runnable, profile0.id, profile0.addedAt, subscriptionId = profile0.subscriptionId)
                 .copy(name = profile0.name, countryCode = profile0.countryCode)
         } else profile0
         profile.ikev2Settings()?.let { return Plan.Ikev2(profile.name, it) }

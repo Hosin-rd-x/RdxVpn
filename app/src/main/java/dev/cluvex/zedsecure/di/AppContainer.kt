@@ -39,6 +39,7 @@ class AppContainer(context: Context) {
         // background; the cached copy already loaded, and a failed fetch
         // changes nothing.
         scope.launch { runCatching { configRepository.refreshMarkers() } }
+        scope.launch { runCatching { configRepository.refreshLayout() } }
 
         AppInfo.versionName = BuildConfig.VERSION_NAME
 

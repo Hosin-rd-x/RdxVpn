@@ -23,7 +23,6 @@ import dev.cluvex.zedsecure.domain.model.BentoPrefs
 import dev.cluvex.zedsecure.ui.bento.BentoPalettes
 import dev.cluvex.zedsecure.ui.bento.BentoStyle
 import dev.cluvex.zedsecure.ui.bento.LocalBentoStyle
-import dev.cluvex.zedsecure.ui.bento.bentoColorScheme
 import dev.cluvex.zedsecure.domain.model.ColorContrast
 import dev.cluvex.zedsecure.domain.model.ColorStyle
 
@@ -58,16 +57,12 @@ fun ZedSecureTheme(
     val bentoColors = remember(bento.palette, darkTheme, bentoSeed, amoledBlack) {
         BentoPalettes.of(bento.palette, darkTheme, bentoSeed, amoledBlack)
     }
-    val baseScheme = if (design == AppDesign.Bento) {
-        remember(bentoColors) { bentoColorScheme(bentoColors) }
-    } else {
-        system ?: rememberZedColorScheme(darkTheme, accentColor, colorStyle, colorContrast)
-    }
+    val baseScheme = system ?: rememberZedColorScheme(darkTheme, accentColor, colorStyle, colorContrast)
     // AMOLED is a full ColorScheme.copy(); cache it so a theme switch does not
     // re-copy the scheme on every animation frame. Bento already applies AMOLED
     // inside BentoPalettes.of, so it must not be applied a second time here.
     val scheme = remember(baseScheme, amoledBlack, darkTheme, design) {
-        if (amoledBlack && design != AppDesign.Bento) baseScheme.amoled(darkTheme) else baseScheme
+        if (amoledBlack) baseScheme.amoled(darkTheme) else baseScheme
     }
     val bentoStyle = remember(bentoColors, bento, languageTag) { BentoStyle(bentoColors, bento, latin = languageTag != "fa") }
     val colorScheme = if (animateColors) {
@@ -149,7 +144,7 @@ val ColorStyle.palette: PaletteStyle
         ColorStyle.Monochrome -> PaletteStyle.Monochrome
     }
 
-val LocalAppDesign = staticCompositionLocalOf { AppDesign.Bento }
+val LocalAppDesign = staticCompositionLocalOf { AppDesign.Portal }
 
 @Composable
 expect fun dynamicColorSchemeOrNull(darkTheme: Boolean): ColorScheme?
