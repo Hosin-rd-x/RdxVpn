@@ -275,7 +275,7 @@ class MainActivity : ComponentActivity() {
                     repo.setPing(id, ms, cc, persist = false)
                 }
                 repo.flushProfiles()
-                if (settings.autoRemoveInvalidAfterTest) repo.removeInvalid()
+                if (settings.autoRemoveInvalidAfterTest) repo.sortByTestResults() // 3.8.27 beta: demote, never delete
                 if (settings.autoSortAfterTest) repo.sortByTestResults()
             }
             // 3.8.22: servers already pinged on an older build never

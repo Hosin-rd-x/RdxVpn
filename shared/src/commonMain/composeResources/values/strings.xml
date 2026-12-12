@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Rdx VPN</string>
+    <string name="app_name">⁦RDX VPN™⁩</string>
     <string name="brand_tagline">Private. Fast. Yours.</string>
 
     <string name="nav_home">Home</string>
@@ -54,7 +54,7 @@
     <string name="add_group_rdx">Rdx connection methods</string>
     <string name="sub_auto_name">Subscription link %1$d</string>
     <string name="update_pending_title">A new update is available</string>
-    <string name="notif_channel_foxy">Rdx VPN · Firefox tunnel</string>
+    <string name="notif_channel_foxy">RDX VPN™ · Firefox tunnel</string>
     <string name="preset_sub_name_1">RDX - CF</string>
     <string name="server_sub_name">RDX - SERVER</string>
     <string name="preset_sub_name_2">Auto config 2</string>
@@ -138,7 +138,7 @@
 
     <string name="vault_title">Vault</string>
     <string name="vault_intro_title">Locked configs</string>
-    <string name="vault_intro_body">Share a server as a .zsx file. The app connects without showing the config, but Rdx VPN is open source, so this keeps it out of sight rather than secret. A password decides who can import it.</string>
+    <string name="vault_intro_body">Share a server as a .zsx file. The app connects without showing the config, but RDX VPN™ is open source, so this keeps it out of sight rather than secret. A password decides who can import it.</string>
     <string name="vault_create">Create locked config</string>
     <string name="vault_import">Import .zsx file</string>
     <string name="vault_empty_title">Your vault is empty</string>
@@ -279,9 +279,9 @@
     <string name="zsx_wrong_password">Incorrect password</string>
     <string name="zsx_imported">Locked config imported</string>
     <string name="zsx_invalid">Not a valid .zsx file</string>
-    <string name="zsx_legacy">This locked config was made by an older version of Rdx VPN. Ask whoever shared it for a new copy.</string>
+    <string name="zsx_legacy">This locked config was made by an older version of RDX VPN™. Ask whoever shared it for a new copy.</string>
 
-    <string name="cd_app_logo">Rdx VPN logo</string>
+    <string name="cd_app_logo">RDX VPN™ logo</string>
     <string name="cd_connection_status">Connection status</string>
     <string name="cd_settings">Open settings</string>
 
@@ -315,14 +315,14 @@
     <string name="mode_socks">SOCKS only</string>
     <string name="mode_socks_body">Only opens a local SOCKS and HTTP proxy on 127.0.0.1 and changes nothing else. Point each app at it yourself.</string>
     <string name="mode_tun">TUN (VPN)</string>
-    <string name="mode_tun_body">Sends every app through a virtual network adapter, including apps that ignore the system proxy. Asks for administrator rights once each time Rdx VPN runs. Tor and Psiphon, and chains that start with them, keep using the system proxy.</string>
+    <string name="mode_tun_body">Sends every app through a virtual network adapter, including apps that ignore the system proxy. Asks for administrator rights once each time RDX VPN™ runs. Tor and Psiphon, and chains that start with them, keep using the system proxy.</string>
     <string name="tray_server">Server</string>
     <string name="tray_all_servers">All %1$d servers…</string>
     <string name="tray_mode">Mode</string>
     <string name="tray_copy_proxy">Copy proxy address</string>
     <string name="tray_show">Show window</string>
     <string name="tray_hide">Hide window</string>
-    <string name="tray_quit">Quit Rdx VPN</string>
+    <string name="tray_quit">Quit RDX VPN™</string>
     <string name="group_all">All</string>
     <string name="group_manual">Manual</string>
 
@@ -340,7 +340,7 @@
     <string name="routing_title">Routing</string>
     <string name="routing_subtitle">Choose which traffic goes through the tunnel</string>
     <string name="routing_geo_missing_title">Geo files are missing</string>
-    <string name="routing_geo_missing_body">Rules that use geosite or geoip are off until these files are downloaded. Rdx VPN fetches them on its own once it can.</string>
+    <string name="routing_geo_missing_body">Rules that use geosite or geoip are off until these files are downloaded. RDX VPN™ fetches them on its own once it can.</string>
     <string name="routing_geo_failed">The download failed. Connect and try again, or add the files in Settings › Asset files.</string>
     <string name="routing_geo_download">Download</string>
     <string name="routing_geo_downloading">Downloading…</string>
@@ -570,7 +570,7 @@
     <string name="title_pref_geo_files_source">Geo file source</string>
 
     <string name="title_pref_auto_test_after_update">Test after updating a subscription</string>
-    <string name="title_pref_auto_remove_invalid">Delete invalid configs after testing</string>
+    <string name="title_pref_auto_remove_invalid">Move configs with no ping to the end (never deleted)</string>
     <string name="title_pref_auto_sort_after_test">Sort by result after testing</string>
     <string name="subs_user_agent">User-Agent (optional)</string>
     <string name="vault_no_password_needed">This file has no password. Import it?</string>
@@ -937,9 +937,9 @@
     <string name="update_checking">Checking…</string>
     <string name="update_up_to_date">You're on the latest version</string>
     <string name="update_check_failed">Couldn't check for updates</string>
-    <string name="rate_title">Rate Rdx VPN</string>
+    <string name="rate_title">Rate RDX VPN™</string>
     <string name="rate_summary">Leave a rating and review on Google Play</string>
-    <string name="rate_prompt_title">Enjoying Rdx VPN?</string>
+    <string name="rate_prompt_title">Enjoying RDX VPN™?</string>
     <string name="rate_prompt_body">A rating on Google Play helps other people find the app. It only takes a moment.</string>
     <string name="rate_action_rate">Rate</string>
     <string name="rate_action_later">Not now</string>
@@ -1020,8 +1020,8 @@
     <string name="add_group_subscription">Subscription</string>
 
     <string name="battery_opt_title">Battery optimisation</string>
-    <string name="battery_opt_on">Battery optimisation is on for Rdx VPN and can drop the tunnel in the background. Tap to open the system list and choose Don’t optimise.</string>
-    <string name="battery_opt_off">Rdx VPN is exempt. The tunnel will not be paused to save battery.</string>
+    <string name="battery_opt_on">Battery optimisation is on for RDX VPN™ and can drop the tunnel in the background. Tap to open the system list and choose Don’t optimise.</string>
+    <string name="battery_opt_off">RDX VPN™ is exempt. The tunnel will not be paused to save battery.</string>
     <string name="chain_search">Search servers</string>
     <string name="chain_search_clear">Clear search</string>
     <string name="chain_group_xray">Xray servers</string>
@@ -1100,7 +1100,7 @@
     <string name="privacy_subtitle">A short, accurate summary — the full document is online</string>
     <string name="privacy_headline">No account. No backend of ours. No analytics.</string>
     <string name="privacy_client_title">A client, not a VPN service</string>
-    <string name="privacy_client_body">Rdx VPN connects to servers, subscriptions and networks that you add. We operate none of them, and your traffic never reaches us.</string>
+    <string name="privacy_client_body">RDX VPN™ connects to servers, subscriptions and networks that you add. We operate none of them, and your traffic never reaches us.</string>
     <string name="privacy_device_title">Stays on your device</string>
     <string name="privacy_device_body">Configurations, credentials, settings, statistics and logs live in the app's private storage and are removed when you uninstall. Vault configurations are encrypted with AES-256-GCM.</string>
     <string name="privacy_nocollect_title">Not collected</string>
@@ -1227,14 +1227,14 @@
     <string name="fault_transport_hint">The server answered, but not with the transport this config expects. The path, host header or service name is likely wrong.</string>
     <string name="fault_unknown">Connection failed</string>
     <string name="fault_port_busy">Port already in use</string>
-    <string name="fault_port_busy_hint">Another app, or another copy of Rdx VPN, is already using the local proxy port. Disconnect it, then try again.</string>
+    <string name="fault_port_busy_hint">Another app, or another copy of RDX VPN™, is already using the local proxy port. Disconnect it, then try again.</string>
     <string name="lan_share_connect_title">Connect other devices to</string>
     <string name="lan_share_no_address">No local network address yet. Join a Wi-Fi network or turn on the hotspot.</string>
     <string name="lan_share_user">Username: %1$s (the password is below)</string>
     <string name="title_pref_lan_port">LAN sharing port</string>
     <string name="title_pref_lan_username">LAN sharing username</string>
     <string name="title_pref_lan_password">LAN sharing password</string>
-    <string name="toast_lan_port_invalid">Use a port from 1024 to 65534 that Rdx VPN does not use itself</string>
+    <string name="toast_lan_port_invalid">Use a port from 1024 to 65534 that RDX VPN™ does not use itself</string>
     <string name="title_pref_lan_auth">Require a username and password</string>
     <string name="summary_pref_lan_auth">When this is off, anyone on the same network can use the shared proxy.</string>
     <string name="lan_share_no_auth">No username or password</string>
@@ -1291,7 +1291,7 @@
     <string name="auto_members">Servers</string>
     <string name="auto_history">Recent switches</string>
     <string name="auto_how_title">How Auto works</string>
-    <string name="auto_how_body">The fastest server in the group carries new connections. If it stops answering, the connections that hit it continue on the next server within a second or two, and Auto stays there until a clearly faster server turns up — so your address does not keep changing. Auto uses Rdx VPN’s own routing and DNS settings, also for custom configs.</string>
+    <string name="auto_how_body">The fastest server in the group carries new connections. If it stops answering, the connections that hit it continue on the next server within a second or two, and Auto stays there until a clearly faster server turns up — so your address does not keep changing. Auto uses RDX VPN™’s own routing and DNS settings, also for custom configs.</string>
     <string name="auto_ago_now">just now</string>
     <string name="auto_ago_minutes">%1$s min ago</string>
     <string name="auto_ago_hours">%1$s h ago</string>
@@ -1344,7 +1344,7 @@
     <string name="onb_next">Next</string>
     <string name="onb_back">Back</string>
     <string name="onb_theme_title">Light or dark?</string>
-    <string name="onb_theme_body">Pick how Rdx VPN should look. You can change it any time in Settings.</string>
+    <string name="onb_theme_body">Pick how RDX VPN™ should look. You can change it any time in Settings.</string>
     <string name="onb_preset_title">Choose a look</string>
     <string name="onb_preset_body">A ready-made colour set. Every colour stays editable afterwards.</string>
     <string name="onb_preset_stock">Stock</string>
@@ -1488,12 +1488,12 @@
     <string name="tour_settings_title">Settings</string>
     <string name="tour_settings_body">Everything else lives in this tab. Let us go through it.</string>
     <string name="admin_password_title">Administrator password</string>
-    <string name="admin_password_body">Rdx VPN needs administrator rights for TUN mode and OpenConnect. Enter the password you use with sudo. You are asked once each time Rdx VPN runs; the password goes only to sudo and is never saved.</string>
+    <string name="admin_password_body">RDX VPN™ needs administrator rights for TUN mode and OpenConnect. Enter the password you use with sudo. You are asked once each time RDX VPN™ runs; the password goes only to sudo and is never saved.</string>
     <string name="admin_password_label">Password</string>
     <string name="admin_password_wrong">Wrong password. Try again.</string>
     <string name="admin_password_remember">Don't ask again on this computer</string>
     <string name="settings_admin_remember_title">Remember administrator access</string>
-    <string name="settings_admin_remember_body">Rdx VPN asks for your password once each time it runs. Turn this on to stop asking on this computer. Only Rdx VPN's tunnel helper gets the rights, and you are asked once more after an update.</string>
+    <string name="settings_admin_remember_body">RDX VPN™ asks for your password once each time it runs. Turn this on to stop asking on this computer. Only RDX VPN™'s tunnel helper gets the rights, and you are asked once more after an update.</string>
     <string name="settings_admin_remember_failed">Could not change administrator access</string>
     <string name="title_pref_rendering">Rendering</string>
     <string name="rendering_auto">Automatic</string>
@@ -1504,7 +1504,7 @@
     <string name="rendering_sub_auto_nvidia">Automatic: software rendering, because NVIDIA drivers before 555 garble windows drawn by the graphics card under Wayland. Changes apply after a restart.</string>
     <string name="rendering_sub_manual">Changes apply after a restart. Choose Software if the window flickers, shows static or has no text. You can also start the app with --software-rendering or --gpu-rendering.</string>
     <string name="update_check_summary_github">Look for a newer version on GitHub</string>
-    <string name="rate_title_github">Rdx VPN on GitHub</string>
+    <string name="rate_title_github">RDX VPN™ on GitHub</string>
     <string name="rate_summary_github">Open the project page to star it, report a problem or read the code</string>
     <string name="sstp_option_title">SSTP (Microsoft)</string>
     <string name="sstp_online_empty">No new server came back</string>
@@ -1524,7 +1524,7 @@
     <string name="settings_group_behaviour">Lists and notifications</string>
     <string name="color_style_title">Color style</string>
     <string name="color_style_sub">A full palette is generated from your accent color</string>
-    <string name="color_style_zedsecure">Rdx VPN</string>
+    <string name="color_style_zedsecure">RDX VPN™</string>
     <string name="color_style_tonal">Tonal</string>
     <string name="color_style_vibrant">Vibrant</string>
     <string name="color_style_expressive">Expressive</string>

@@ -168,7 +168,7 @@ class AndroidPlatform(
 
     override fun copyToClipboard(text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Rdx VPN", text))
+        cm.setPrimaryClip(ClipData.newPlainText("RDX VPN™", text))
     }
 
     override fun readClipboard(): String? {

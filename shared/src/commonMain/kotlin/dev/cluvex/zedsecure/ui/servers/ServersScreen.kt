@@ -6,6 +6,8 @@
 
 package dev.cluvex.zedsecure.ui.servers
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.background
@@ -338,6 +340,10 @@ fun ServersScreen(
         }
     }
     val profiles by repository.profiles.collectAsStateWithLifecycle()
+    // 3.8.27 beta: location view (default on) and which countries are open.
+    var locationView by remember { mutableStateOf(repository.locationView) }
+    var expandedGroups by remember { mutableStateOf(setOf<String>()) }
+    var collapsedGroups by remember { mutableStateOf(setOf<String>()) }
     val subscriptions by repository.subscriptions.collectAsStateWithLifecycle()
     val activeId by repository.activeId.collectAsStateWithLifecycle()
     val markers by repository.markers.collectAsStateWithLifecycle()
@@ -573,7 +579,7 @@ fun ServersScreen(
                                 repository.setPing(id, ms, cc, persist = false)
                             }
                             repository.flushProfiles()
-                            if (autoRemoveInvalidAfterTest) repository.removeInvalid()
+                            if (autoRemoveInvalidAfterTest) repository.sortByTestResults() // 3.8.27 beta: demote, never delete
                             if (autoSortAfterTest) repository.sortByTestResults()
                         }
                     }
@@ -760,7 +766,7 @@ fun ServersScreen(
                             repository.setPing(id, ms, cc, persist = false)
                         }
                         repository.flushProfiles()
-                        if (autoRemoveInvalidAfterTest) repository.removeInvalid()
+                        if (autoRemoveInvalidAfterTest) repository.sortByTestResults() // 3.8.27 beta: demote, never delete
                         if (autoSortAfterTest) repository.sortByTestResults()
                     }
                     updating = false
@@ -784,6 +790,15 @@ fun ServersScreen(
             onClick = {
                 overflowOpen = false
                 repository.sortByTestResults()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(if (locationView) "نمای ساده (بدون گروه کشور)" else "نمای کشوری (گروه‌بندی بر اساس لوکیشن)") },
+            leadingIcon = { Icon(painterResource(Res.drawable.ic_keyboard_arrow_down), null) },
+            onClick = {
+                overflowOpen = false
+                locationView = !locationView
+                repository.locationView = locationView
             },
         )
         HorizontalDivider()
@@ -975,7 +990,7 @@ fun ServersScreen(
                                             repository.setPing(id, ms, cc, persist = false)
                                         }
                                         repository.flushProfiles()
-                                        if (autoRemoveInvalidAfterTest) repository.removeInvalid()
+                                        if (autoRemoveInvalidAfterTest) repository.sortByTestResults() // 3.8.27 beta: demote, never delete
                                         if (autoSortAfterTest) repository.sortByTestResults()
                                     }
                                     updating = false
@@ -999,6 +1014,15 @@ fun ServersScreen(
                             onClick = {
                                 overflowOpen = false
                                 repository.sortByTestResults()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (locationView) "نمای ساده (بدون گروه کشور)" else "نمای کشوری (گروه‌بندی بر اساس لوکیشن)") },
+                            leadingIcon = { Icon(painterResource(Res.drawable.ic_keyboard_arrow_down), null) },
+                            onClick = {
+                                overflowOpen = false
+                                locationView = !locationView
+                                repository.locationView = locationView
                             },
                         )
                         DropdownMenuItem(
@@ -1284,7 +1308,8 @@ fun ServersScreen(
                     bottom = contentPadding.calculateBottomPadding() + if (bento) 16.dp else 88.dp,
                 )
 
-                val card: @Composable (VpnProfile, Int, Int) -> Unit = { profile, position, count ->
+                val card: @Composable (VpnProfile, Int, Int, Boolean) -> Unit = { profile, position, count, inGroup ->
+                    val shownName = if (inGroup) dev.cluvex.zedsecure.data.net.RdxNames.protocolPart(profile.name) else profile.name
                     val onCardClick = {
                         if (selecting) {
                             selected = if (profile.id in selected) selected - profile.id
@@ -1309,20 +1334,24 @@ fun ServersScreen(
                     val onPingTcp: () -> Unit = {
                         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             repository.clearPings(listOf(profile.id), persist = false)
-                            val ms = PingService.tcpPing(profile.address, profile.port)
+                            val m = PingService.measureOne(profile, useRealDelay = false, all = profiles)
+                            val ms = m.ms
                             val cc = if (ms > 0 && detectServerLocation) GeoLookup.countryFor(profile) else null
-                            repository.setPing(profile.id, if (ms > 0) ms.toInt() else PingService.FAILED_PING, cc)
+                            repository.setPing(profile.id, if (ms > 0) ms.toInt() else PingService.FAILED_PING, cc, approx = ms > 0 && m.approx)
                         }
                     }
                     val onPingReal: () -> Unit = {
                         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             repository.clearPings(listOf(profile.id), persist = false)
-                            val ms = PingService.realDelay(
+                            val m = PingService.measureOne(
                                 profile,
+                                useRealDelay = true,
+                                all = profiles,
                                 url = delayTestUrl.ifBlank { dev.cluvex.zedsecure.data.net.NetworkInfoRepository.DELAY_TEST_URL },
                             )
+                            val ms = m.ms
                             val cc = if (ms > 0 && detectServerLocation) GeoLookup.countryFor(profile) else null
-                            repository.setPing(profile.id, if (ms > 0) ms.toInt() else PingService.FAILED_PING, cc)
+                            repository.setPing(profile.id, if (ms > 0) ms.toInt() else PingService.FAILED_PING, cc, approx = ms > 0 && m.approx)
                         }
                     }
                     val onDelete = {
@@ -1332,7 +1361,9 @@ fun ServersScreen(
                     if (bento) {
                         val typeLabel = if (profile.isCustom) stringResource(Res.string.servers_custom_config) else profile.transportLabel
                         dev.cluvex.zedsecure.ui.bento.BentoServerRow(
-                            name = profile.name,
+                            name = shownName,
+                            pingApprox = profile.pingApprox,
+                            gaming = dev.cluvex.zedsecure.data.net.RdxNames.isGaming(profile.name),
                             detail = if (groupIndex == 0 && subscriptionName != null) {
                                 typeLabel.removeSuffix(" · sing-box") + " · " + subscriptionName +
                                     if (typeLabel.endsWith(" · sing-box")) " · sing-box" else ""
@@ -1389,6 +1420,8 @@ fun ServersScreen(
                             onPingTcp = onPingTcp,
                             onPingReal = onPingReal,
                             onDelete = onDelete,
+                            displayName = shownName,
+                            showFlag = !inGroup,
                         )
                     }
                 }
@@ -1479,7 +1512,43 @@ fun ServersScreen(
                             p.name.lowercase().contains(needle) || p.address.lowercase().contains(needle) ||
                                 p.transportLabel.lowercase().contains(needle) || p.protocol.lowercase().contains(needle)
                         }
-                        gridItemsIndexed(visibleOrder, key = { _, p -> p.id }) { position, profile ->
+                        // 3.8.27 beta: location view. One collapsible row per country; tapping it
+                        // shows that country's configs (protocol names only) with their pings.
+                        if (locationView && needle.isEmpty()) {
+                            val groups = dev.cluvex.zedsecure.data.net.PingQuality.groupByLocation(visibleOrder)
+                            groups.forEach { g ->
+                                val containsActive = g.members.any { it.id == activeId }
+                                val isOpen = g.key in expandedGroups || (containsActive && g.key !in collapsedGroups)
+                                item(key = "loc-${g.key}", span = { GridItemSpan(maxLineSpan) }) {
+                                    LocationGroupHeader(
+                                        group = g,
+                                        expanded = isOpen,
+                                        containsActive = containsActive,
+                                        showPing = personalization.showServerPing,
+                                        onToggle = {
+                                            if (isOpen) {
+                                                expandedGroups = expandedGroups - g.key
+                                                collapsedGroups = collapsedGroups + g.key
+                                            } else {
+                                                expandedGroups = expandedGroups + g.key
+                                                collapsedGroups = collapsedGroups - g.key
+                                            }
+                                        },
+                                    )
+                                }
+                                if (isOpen) {
+                                    gridItemsIndexed(g.members, key = { _, p -> p.id }) { position, profile ->
+                                        Box(
+                                            Modifier
+                                                .then(if (twoColumns) Modifier.fillMaxHeight() else Modifier)
+                                                .padding(start = if (twoColumns) 0.dp else 10.dp),
+                                        ) {
+                                            card(profile, position, g.members.size, true)
+                                        }
+                                    }
+                                }
+                            }
+                        } else gridItemsIndexed(visibleOrder, key = { _, p -> p.id }) { position, profile ->
                             ReorderableItem(reorderState, key = profile.id) {
                                 Box(
 
@@ -1496,7 +1565,7 @@ fun ServersScreen(
                                             ),
                                         ),
                                 ) {
-                                    card(profile, position, visibleOrder.size)
+                                    card(profile, position, visibleOrder.size, false)
                                 }
                             }
                         }
@@ -2537,6 +2606,9 @@ private fun ServerCard(
     onDelete: () -> Unit,
     personalization: Personalization = Personalization.Default,
     modifier: Modifier = Modifier,
+    /** 3.8.27 beta: inside a location group only the protocol part of the name is shown. */
+    displayName: String = profile.name,
+    showFlag: Boolean = true,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val container = if (active) {
@@ -2586,7 +2658,7 @@ private fun ServerCard(
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
-                        text = profile.name,
+                        text = displayName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = onContainer,
@@ -2594,7 +2666,11 @@ private fun ServerCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    (dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name) ?: profile.countryCode)?.let { code ->
+                    if (dev.cluvex.zedsecure.data.net.RdxNames.isGaming(profile.name)) {
+                        Spacer(Modifier.width(6.dp))
+                        GamingTag()
+                    }
+                    (dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(profile.name) ?: profile.countryCode)?.takeIf { showFlag }?.let { code ->
                         Spacer(Modifier.width(6.dp))
                         FlagBadge(countryCode = code, size = 18.dp)
                     }
@@ -2641,7 +2717,7 @@ private fun ServerCard(
             profile.lastPingMs?.takeIf { personalization.showServerPing }?.let { ping ->
 
                 Text(
-                    text = if (ping < 0) "$ping" else "$ping ms",
+                    text = pingLabel(ping, profile.pingApprox),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
 
@@ -3192,4 +3268,88 @@ private fun androidx.compose.foundation.layout.ColumnScope.ServerMenuItems(
         leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) },
         onClick = { close(); onDelete() },
     )
+}
+
+
+/** 3.8.27 beta: "~" marks an estimated ping; a dead host shows a dash instead of -1. */
+internal fun pingLabel(ping: Int, approx: Boolean): String = when {
+    ping <= 0 -> "\u2014"
+    approx -> "~$ping ms"
+    else -> "$ping ms"
+}
+
+/** Small lime tag for the gaming WireGuard. */
+@Composable
+internal fun GamingTag() {
+    val c = dev.cluvex.zedsecure.ui.bento.Bento.colors
+    Box(
+        Modifier.height(18.dp).clip(RoundedCornerShape(9.dp)).background(c.lime).padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "گیمینگ",
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+            color = c.onLime,
+            maxLines = 1,
+        )
+    }
+}
+
+/** One collapsible country row of the location view. */
+@Composable
+internal fun LocationGroupHeader(
+    group: dev.cluvex.zedsecure.data.net.PingQuality.LocationGroup,
+    expanded: Boolean,
+    containsActive: Boolean,
+    showPing: Boolean,
+    onToggle: () -> Unit,
+) {
+    val rotation by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    val title = group.code?.let { countryName(it) } ?: "سایر"
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (containsActive) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (group.code != null) {
+                FlagBadge(countryCode = group.code, size = 26.dp)
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "${group.members.size} کانفیگ",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            val best = group.bestPing
+            if (showPing && best != null) {
+                Text(
+                    pingLabel(best, group.anyApproxBest),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = pingColor(best, MaterialTheme.colorScheme.surfaceContainer),
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Icon(
+                painterResource(Res.drawable.ic_keyboard_arrow_down),
+                contentDescription = if (expanded) "بستن" else "باز کردن",
+                modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = rotation },
+            )
+        }
+    }
 }

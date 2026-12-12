@@ -113,6 +113,24 @@ class AppContainer(context: Context) {
                 }
             }
         }
+
+        // 3.8.27 beta: remember which configs actually connect (quality history for ordering).
+        scope.launch {
+            var recorded = -1
+            VpnManager.status.collect { s ->
+                if (s.sessionId == recorded) return@collect
+                val ok = when (s.state) {
+                    ConnectionState.Connected -> true
+                    ConnectionState.Error -> false
+                    else -> return@collect
+                }
+                recorded = s.sessionId
+                val activeId = configRepository.activeId.value ?: return@collect
+                val autoMember = dev.cluvex.zedsecure.core.AutoSelect.session.value
+                    ?.takeIf { it.profileId == activeId }?.selectedProfileId
+                runCatching { configRepository.recordConnection(autoMember ?: activeId, ok) }
+            }
+        }
     }
 }
 

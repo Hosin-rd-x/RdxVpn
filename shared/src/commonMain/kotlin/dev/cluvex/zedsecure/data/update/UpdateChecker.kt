@@ -156,13 +156,37 @@ object UpdateChecker {
     }
 
     fun compareVersions(a: String, b: String): Int {
-        val x = numericSegments(a)
-        val y = numericSegments(b)
+        // 3.8.27 beta: "3.8.27-beta.1" is lower than "3.8.27" (pre-release suffix),
+        // so a beta never counts as newer than the stable build of the same number.
+        val (coreA, preA) = splitPre(a)
+        val (coreB, preB) = splitPre(b)
+        val x = numericSegments(coreA)
+        val y = numericSegments(coreB)
         for (i in 0 until maxOf(x.size, y.size)) {
             val d = x.getOrElse(i) { 0 }.compareTo(y.getOrElse(i) { 0 })
             if (d != 0) return d
         }
-        return 0
+        return when {
+            preA == null && preB == null -> 0
+            preA == null -> 1
+            preB == null -> -1
+            else -> {
+                val px = numericSegments(preA)
+                val py = numericSegments(preB)
+                var r = 0
+                for (i in 0 until maxOf(px.size, py.size)) {
+                    val d = px.getOrElse(i) { 0 }.compareTo(py.getOrElse(i) { 0 })
+                    if (d != 0) { r = d; break }
+                }
+                r
+            }
+        }
+    }
+
+    private fun splitPre(v: String): Pair<String, String?> {
+        val t = v.trim().removePrefix("v").removePrefix("V")
+        val i = t.indexOf('-')
+        return if (i < 0) t to null else t.substring(0, i) to t.substring(i + 1)
     }
 
     private fun numericSegments(v: String): List<Int> =

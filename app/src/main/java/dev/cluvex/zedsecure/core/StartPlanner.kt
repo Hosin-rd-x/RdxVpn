@@ -53,9 +53,29 @@ class StartPlanner(context: Context) {
 
     fun planActive(allowProxyOnly: Boolean): Plan = plan(configRepository.activeProfile(), allowProxyOnly)
 
-    fun plan(profile: VpnProfile?, allowProxyOnly: Boolean = true): Plan {
+    fun plan(profile0: VpnProfile?, allowProxyOnly: Boolean = true): Plan {
         AutoSelect.clearPrepared()
-        if (profile == null) return Plan.Failure(appContext.getString(R.string.select_config_first))
+        if (profile0 == null) return Plan.Failure(appContext.getString(R.string.select_config_first))
+        // 3.8.27 beta: per-device WireGuard (rdxwg://). Register this install's key once,
+        // then run the returned peer config on the normal WireGuard core.
+        val profile = if (profile0.isRdxWg) {
+            val link = (profile0.source as dev.cluvex.zedsecure.domain.config.ProfileSource.Link).link
+            val wg = try {
+                kotlinx.coroutines.runBlocking { dev.cluvex.zedsecure.data.net.RdxWgRegistrar.ensure(link) }
+            } catch (e: dev.cluvex.zedsecure.domain.config.RdxWgException) {
+                configRepository.recordConnection(profile0.id, ok = false)
+                return Plan.Failure(e.persianMessage)
+            } catch (e: Exception) {
+                configRepository.recordConnection(profile0.id, ok = false)
+                return Plan.Failure(
+                    dev.cluvex.zedsecure.domain.config.RdxWgException(
+                        dev.cluvex.zedsecure.domain.config.RdxWgException.Kind.Unreachable, e.message,
+                    ).persianMessage,
+                )
+            }
+            VpnProfile.fromLink(wg, profile0.id, profile0.addedAt, subscriptionId = profile0.subscriptionId)
+                .copy(name = profile0.name, countryCode = profile0.countryCode)
+        } else profile0
         profile.ikev2Settings()?.let { return Plan.Ikev2(profile.name, it) }
         profile.sstpSettings()?.let { return Plan.Sstp(profile.name, it) }
         if (profile.isFoxy) return Plan.Foxy(profile.name)

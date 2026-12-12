@@ -41,6 +41,7 @@ import dev.cluvex.zedsecure.domain.config.Subscription
 import dev.cluvex.zedsecure.domain.config.SubscriptionHeaders
 import dev.cluvex.zedsecure.domain.config.SubscriptionMeta
 import dev.cluvex.zedsecure.domain.config.SubscriptionParser
+import dev.cluvex.zedsecure.domain.config.SubscriptionExtraLinks
 import dev.cluvex.zedsecure.domain.config.SubscriptionSchedule
 import dev.cluvex.zedsecure.domain.config.VpnProfile
 import dev.cluvex.zedsecure.domain.config.XrayJsonBuilder
@@ -95,6 +96,8 @@ class ConfigRepository(private val store: KeyValueStore) {
     val markers: StateFlow<RemoteMarkers> = _markers.asStateFlow()
 
     init {
+        // 3.8.27 beta: per-device WireGuard keeps its key and peer cache next to the profiles.
+        dev.cluvex.zedsecure.domain.config.RdxWgLink.store = store
         // Installs that predate the Foxy group still carry their Firefox
         // relays in the manual list - move them once, then never again.
         if (_profiles.value.any { it.isFoxy }) ensureFoxyGroup()
@@ -182,7 +185,9 @@ class ConfigRepository(private val store: KeyValueStore) {
         require(trimmed.isNotEmpty()) { "empty" }
 
         val sshLines = trimmed.lines().map { it.trim() }.filter { SshLink.isSshLink(it) }
-        if (sshLines.isNotEmpty()) {
+        // 3.8.27 beta: subscriptions read ssh:// in the link loop below (tagged with the
+        // subscription); this branch stays for manual pastes.
+        if (sshLines.isNotEmpty() && subscriptionId.isBlank()) {
             var sshAdded = 0
             sshLines.forEach { line ->
                 SshLink.parse(line)?.let { (nm, prof) -> addSsh(prof, nm); sshAdded++ }
@@ -202,7 +207,9 @@ class ConfigRepository(private val store: KeyValueStore) {
             throw IllegalArgumentException("no usable ssh:// config found")
         }
 
-        if (ZedLink.isZedLink(trimmed)) return@runCatching importZedLink(trimmed)
+        if (ZedLink.isZedLink(trimmed) && (subscriptionId.isBlank() || ('\n' !in trimmed && '\r' !in trimmed && !isSingleServerZed(trimmed)))) {
+            return@runCatching importZedLink(trimmed)
+        }
 
         if (SniSpoofLink.isSniSpoofLink(trimmed)) {
             val (nm, prof) = SniSpoofLink.parse(trimmed)
@@ -310,7 +317,10 @@ class ConfigRepository(private val store: KeyValueStore) {
             ?.takeUnless { it.isEmpty }
         links.map { preset?.apply(it) ?: it }.forEach { link ->
             runCatching {
-                if (SstpLink.isSstpLink(link)) {
+                if (SubscriptionExtraLinks.handles(link)) {
+                    SubscriptionExtraLinks.toProfile(link, newId(), currentTimeMillis(), subscriptionId)
+                        ?: throw IllegalArgumentException("unsupported subscription line")
+                } else if (SstpLink.isSstpLink(link)) {
                     val (name, settings) = SstpLink.parse(link)
                         ?: throw IllegalArgumentException("invalid sstp:// link")
                     VpnProfile(
@@ -347,7 +357,9 @@ class ConfigRepository(private val store: KeyValueStore) {
                 // between Aether profiles, anything else compares the
                 // raw link text, so a null payload can never stand in
                 // for an argument list.
+                val extra = SubscriptionExtraLinks.handles(link)
                 val duplicate = (current + fresh).any { existing ->
+                    if (extra) return@any SubscriptionExtraLinks.sameServer(existing, profile)
                     existing.subscriptionId == subscriptionId && (
                         (profile.isAether && existing.isAether &&
                             existing.aetherSettings()?.args == profile.aetherSettings()?.args) ||
@@ -936,6 +948,9 @@ class ConfigRepository(private val store: KeyValueStore) {
         return ZedLink.build(profile.name, src, members)
     }
 
+    private fun isSingleServerZed(text: String): Boolean =
+        SubscriptionExtraLinks.toProfile(text, "probe", 0L, "x") != null
+
     private fun importZedLink(text: String): Int {
         val payload = ZedLink.parse(text)
             ?: throw IllegalArgumentException("invalid zedsecure:// link")
@@ -1266,6 +1281,7 @@ class ConfigRepository(private val store: KeyValueStore) {
 
     private fun keepAsValid(profile: VpnProfile): Boolean {
         if (profile.isLocked || profile.isManagedTunnel || profile.isProxyChain || profile.isFoxy || profile.isAether) return true
+        if (profile.isRdxWg) return true
 
         if (!profile.isCustom && !profile.isSingBoxConfig &&
             (profile.address.isBlank() || profile.address == "-" || profile.port <= 0)
@@ -1277,14 +1293,23 @@ class ConfigRepository(private val store: KeyValueStore) {
         return runCatching { profile.toXrayConfigJson() }.isSuccess
     }
 
+    /** 3.8.27 beta: sorts by quality history (ping now, smoothed ping, answer and
+     *  connect success). Configs that gave no ping go to the end; none is removed. */
     fun sortByTestResults() {
-        _profiles.value = _profiles.value.sortedWith(
-            compareBy(
-                { it.isLocked },
+        _profiles.value = dev.cluvex.zedsecure.data.net.PingQuality.sorted(_profiles.value)
+        persistProfiles()
+    }
 
-                { it.lastPingMs?.takeIf { ms -> ms > 0 } ?: Int.MAX_VALUE },
-            ),
-        )
+    /** 3.8.27 beta: server list grouped by country (collapsible rows). On by default. */
+    var locationView: Boolean
+        get() = store.getBoolean("location_view", true)
+        set(value) = store.putBoolean("location_view", value)
+
+    /** 3.8.27 beta: remembers whether a connection through [id] worked, for ordering. */
+    fun recordConnection(id: String, ok: Boolean) {
+        _profiles.update { list ->
+            list.map { if (it.id == id) dev.cluvex.zedsecure.data.net.PingQuality.withConnection(it, ok) else it }
+        }
         persistProfiles()
     }
 
@@ -1320,11 +1345,21 @@ class ConfigRepository(private val store: KeyValueStore) {
         profile(id)?.let { update(it.copy(bytesDown = 0, bytesUp = 0)) }
     }
 
-    fun setPing(id: String, pingMs: Int?, countryCode: String? = null, persist: Boolean = true) {
+    fun setPing(
+        id: String,
+        pingMs: Int?,
+        countryCode: String? = null,
+        persist: Boolean = true,
+        approx: Boolean = dev.cluvex.zedsecure.data.net.PingService.isApprox(id),
+    ) {
+        val now = dev.cluvex.zedsecure.platform.currentTimeMillis()
         _profiles.update { list ->
             list.map {
-                if (it.id == id) it.copy(
-                    lastPingMs = pingMs,
+                // A second call with the same ping only adds the country: don't count it twice.
+                val countryOnly = countryCode != null && pingMs != null && pingMs == it.lastPingMs
+                val base = if (countryOnly) it
+                    else dev.cluvex.zedsecure.data.net.PingQuality.withPing(it, pingMs, approx, now)
+                if (it.id == id) base.copy(
                     // 3.8.26: the country in our RDX config names always wins.
                     countryCode = dev.cluvex.zedsecure.domain.config.ProfileCountry.fromName(it.name)
                         ?: countryCode ?: it.countryCode,
@@ -1360,7 +1395,7 @@ class ConfigRepository(private val store: KeyValueStore) {
         if (ids.isEmpty()) return
         val target = ids.toSet()
         _profiles.update { list ->
-            list.map { if (it.id in target && it.lastPingMs != null) it.copy(lastPingMs = null) else it }
+            list.map { if (it.id in target && it.lastPingMs != null) it.copy(lastPingMs = null, pingApprox = false) else it }
         }
         if (persist) persistProfiles()
     }
@@ -1621,6 +1656,13 @@ class ConfigRepository(private val store: KeyValueStore) {
                     countryCode = p.countryCode ?: old.countryCode,
                     bytesDown = old.bytesDown,
                     bytesUp = old.bytesUp,
+                    pingApprox = old.pingApprox,
+                    avgPingMs = old.avgPingMs,
+                    okCount = old.okCount,
+                    failCount = old.failCount,
+                    connectOk = old.connectOk,
+                    connectFail = old.connectFail,
+                    lastOkAt = old.lastOkAt,
                 )
             }
         }

@@ -62,6 +62,152 @@ object PingService {
 
     private val geoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** 3.8.27 beta: ids whose latest ping is an estimate (shown with "~"). */
+    private val approxIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    fun isApprox(id: String): Boolean = approxIds[id] == true
+
+    /** A ping result and whether it is only an estimate. */
+    data class Measured(val ms: Long, val approx: Boolean)
+
+    /** Ports tried, in order, to estimate the distance to a host when the protocol itself cannot be timed. */
+    private val APPROX_PORTS = listOf(443, 80, 22, 8443, 2053)
+
+    /** Rough ping to [host]: TCP connect to the given port first, then to common open ports. */
+    suspend fun approxHostPing(host: String, preferredPort: Int? = null): Long {
+        val h = host.trim()
+        if (h.isBlank() || h == "-" || h in NON_HOSTS) return -1L
+        val ports = (listOfNotNull(preferredPort?.takeIf { it in 1..65535 }) + APPROX_PORTS).distinct()
+        for (port in ports) {
+            val ms = runCatching { tcpConnectMillis(h, port, 1_800) }.getOrDefault(-1L)
+            if (ms > 0) return ms
+        }
+        return -1L
+    }
+
+    private val NON_HOSTS = setOf("psiphon", "tor", "auto", "chain", "cross", "sni-spoof")
+
+    /** Well-known endpoints used to estimate serverless tunnels (Psiphon, Tor): the first hop they need. */
+    private val PSIPHON_HINTS = listOf("1.1.1.1" to 443, "8.8.8.8" to 53, "www.google.com" to 443)
+    private val TOR_HINTS = listOf("128.31.0.39" to 9131, "86.59.21.38" to 80, "45.66.33.45" to 80)
+
+    private suspend fun firstAnswer(hints: List<Pair<String, Int>>): Long {
+        for ((h, p) in hints) {
+            val ms = runCatching { tcpConnectMillis(h, p, 2_000) }.getOrDefault(-1L)
+            if (ms > 0) return ms
+        }
+        return -1L
+    }
+
+    private suspend fun dnsTunnelPing(profile: VpnProfile): Long {
+        val domain = profile.address.trim()
+        val resolvers = (profile.dnsTunnelSettings()?.resolvers ?: profile.masterDnsSettings()?.resolvers).orEmpty()
+            .split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+            .map { it.substringBefore(':') }
+            .ifEmpty { listOf("8.8.8.8", "1.1.1.1") }
+        for (resolver in resolvers.take(3)) {
+            val started = currentTimeMillis()
+            val r = runCatching {
+                dev.cluvex.zedsecure.platform.dnsQuery(
+                    resolver, 53, domain.ifBlank { "google.com" },
+                    dev.cluvex.zedsecure.platform.DnsRecordType.A,
+                    dev.cluvex.zedsecure.platform.DnsTransport.UDP, 2_500,
+                )
+            }.getOrNull()
+            if (r != null && r.responded) return (currentTimeMillis() - started).coerceAtLeast(1)
+            val tcp = runCatching { tcpConnectMillis(resolver, 53, 1_800) }.getOrDefault(-1L)
+            if (tcp > 0) return tcp
+        }
+        return -1L
+    }
+
+    /**
+     * 3.8.27 beta: one ping for every kind of config.
+     * - real mode: real delay through the core where a core can be probed,
+     *   falling back to an estimate so nothing stays without a number unless the host is dead;
+     * - TCP mode: TCP connect for TCP protocols; UDP-only protocols and tunnels get an estimate.
+     */
+    suspend fun measureAny(
+        profile: VpnProfile,
+        useRealDelay: Boolean,
+        url: String,
+        chainConfig: (VpnProfile) -> String? = { null },
+        bestOf: (VpnProfile) -> Int? = { null },
+    ): Measured {
+        // Auto-select: the best member's ping (no extra traffic).
+        if (profile.isAutoSelect) {
+            val best = bestOf(profile)
+            return Measured(best?.toLong() ?: -1L, approx = true)
+        }
+        if (profile.isFoxy) {
+            val ms = foxyRealDelay(profile, url, preferRelay = !useRealDelay)
+            return Measured(ms, approx = false)
+        }
+        if (profile.isRdxWg) {
+            // Per-device WireGuard: TCP to the registration port on the same server.
+            return Measured(approxHostPing(profile.address, profile.port), approx = true)
+        }
+        if (profile.isSstp) {
+            val ms = if (useRealDelay) measureProfile(profile, url, chainConfig) else tcpPing(profile.address, profile.port)
+            return Measured(ms, approx = false)
+        }
+        if (profile.isDnsBasedTunnel) return Measured(dnsTunnelPing(profile), approx = true)
+        if (profile.isPsiphon) return Measured(firstAnswer(PSIPHON_HINTS), approx = true)
+        if (profile.isTor) return Measured(firstAnswer(TOR_HINTS), approx = true)
+        if (profile.isIkev2) {
+            // IKEv2 runs on UDP 500/4500; estimate with TCP to the same host.
+            return Measured(approxHostPing(profile.address, 443), approx = true)
+        }
+        if (profile.isCrossChain || profile.isProxyChain) {
+            val ms = if (useRealDelay || profile.isProxyChain) measureProfile(profile, url, chainConfig) else -1L
+            if (ms > 0) return Measured(ms, approx = false)
+            val first = bestOf(profile)
+            return Measured(first?.toLong() ?: -1L, approx = true)
+        }
+        val tcpCapable = profile.port in 1..65535 && shouldPrecheckOrTunnel(profile)
+        if (profile.isManagedTunnel && !profile.isSingBoxConfig) {
+            // SSH, OpenConnect, SNI-spoof, Aether-like tunnels: TCP to their own server.
+            if (profile.port in 1..65535 && profile.address.isNotBlank() && profile.address !in NON_HOSTS) {
+                val ms = tcpPing(profile.address, profile.port)
+                if (ms > 0) return Measured(ms, approx = false)
+            }
+            return Measured(approxHostPing(profile.address, null), approx = true)
+        }
+        if (profile.isAether) return Measured(approxHostPing(profile.address, null), approx = true)
+        if (useRealDelay) {
+            val ms = measureProfile(profile, url, chainConfig)
+            if (ms > 0) return Measured(ms, approx = false)
+            // The core could not reach the target: estimate so a reachable host still shows a number.
+            val est = approxHostPing(profile.address, profile.port.takeIf { tcpCapable })
+            return Measured(est, approx = est > 0)
+        }
+        if (tcpCapable) {
+            val ms = tcpPing(profile.address, profile.port)
+            if (ms > 0) return Measured(ms, approx = false)
+        }
+        // UDP-only (WireGuard, Hysteria2, TUIC, MASQUE...) or TCP failed: estimate.
+        val est = approxHostPing(profile.address, null)
+        return Measured(est, approx = est > 0)
+    }
+
+    /** Single-config ping from a card's menu (same rules as a full test). */
+    suspend fun measureOne(
+        profile: VpnProfile,
+        useRealDelay: Boolean,
+        all: List<VpnProfile>,
+        url: String = NetworkInfoRepository.DELAY_TEST_URL,
+    ): Measured = withContext(Dispatchers.IO) {
+        val m = runCatching { measureAny(profile, useRealDelay, url, bestOf = { bestMemberPing(it, all) }) }
+            .getOrElse { Measured(-1L, false) }
+        approxIds[profile.id] = m.ms > 0 && m.approx
+        m
+    }
+
+    private fun shouldPrecheckOrTunnel(profile: VpnProfile): Boolean =
+        profile.address.isNotBlank() && profile.address != "-" && profile.address !in NON_HOSTS &&
+            (shouldPrecheck(profile) || (!profile.isCustom && !profile.isSingBox && !profile.isSingBoxConfig &&
+                profile.protocol !in UDP_OUTBOUND_PROTOCOLS))
+
     suspend fun tcpPing(host: String, port: Int, timeoutMs: Int = TCP_TIMEOUT_MS): Long =
         withContext(Dispatchers.IO) { tcpConnectMillis(host, port, timeoutMs) }
 
@@ -146,9 +292,10 @@ object PingService {
         val customPermits = Semaphore(minOf(realPermits, CUSTOM_PROBE_CONCURRENCY))
         val geoPermits = Semaphore(GEO_CONCURRENCY)
 
-        val targets = profiles.filterNot {
-            ((it.isManagedTunnel && !it.isSingBoxConfig && !it.isSstp) || it.isDnsBasedTunnel)
-        }
+        // 3.8.27 beta: every config gets a ping (estimates where nothing better exists),
+        // and configs with a better history are probed first.
+        val targets = PingQuality.probeOrder(profiles)
+        val bestOf: (VpnProfile) -> Int? = { p -> bestMemberPing(p, profiles) }
         val total = targets.size
         var done = 0
         val doneLock = Semaphore(1)
@@ -157,15 +304,14 @@ object PingService {
             launch(Dispatchers.IO) {
                 val heavy = useRealDelay || profile.isProxyChain
                 val pool = if (heavy && profile.isCustom) customPermits else permits
-                val ms = pool.withPermit {
-                    when {
-                        profile.isSstp && !useRealDelay -> tcpPing(profile.address, profile.port)
-                        heavy -> measureProfile(profile, url, chainConfig)
-                        else -> tcpPing(profile.address, profile.port)
-                    }
+                val measured = pool.withPermit {
+                    runCatching { measureAny(profile, useRealDelay, url, chainConfig, bestOf) }
+                        .getOrElse { Measured(-1L, false) }
                 }
+                val ms = measured.ms
 
                 val latency = if (ms > 0) ms.toInt() else FAILED_PING
+                approxIds[profile.id] = latency > 0 && measured.approx
 
                 onResult(profile.id, latency, profile.countryCode)
                 doneLock.withPermit { onProgress(++done, total) }
@@ -188,6 +334,20 @@ object PingService {
         withTimeoutOrNull(GEO_WAIT_MS) {
             geoScope.coroutineContext[Job]?.children?.toList()?.joinAll()
         }
+    }
+
+    /** Best known ping among an auto-select group's or a chain's members. */
+    private fun bestMemberPing(p: VpnProfile, all: List<VpnProfile>): Int? {
+        val members: List<VpnProfile> = when {
+            p.isAutoSelect -> {
+                val sub = p.autoSelectSettings()?.subscriptionId
+                all.filter { !it.isAutoSelect && (sub == null || it.subscriptionId == sub) }
+            }
+            p.isProxyChain -> p.proxyChainSettings()?.mapNotNull { id -> all.firstOrNull { it.id == id } }?.take(1).orEmpty()
+            p.isCrossChain -> p.crossChainSettings()?.let { (a, _) -> all.filter { it.id == a } }.orEmpty()
+            else -> emptyList()
+        }
+        return members.mapNotNull { it.lastPingMs?.takeIf { ms -> ms > 0 } }.minOrNull()
     }
 
     private suspend fun measureProfile(
@@ -218,7 +378,7 @@ object PingService {
         return probeWithTimeout(profile, config, url)
     }
 
-    private suspend fun foxyRealDelay(profile: VpnProfile, url: String): Long {
+    private suspend fun foxyRealDelay(profile: VpnProfile, url: String, preferRelay: Boolean = false): Long {
         val socks = VpnManager.activeSocksPort
         if (socks != null && VpnManager.activeKind.value == VpnManager.KIND_FOXY &&
             VpnManager.status.value.serverName == profile.name
@@ -235,19 +395,20 @@ object PingService {
             }.getOrNull()
             if (timing != null) return (timing.ttfbNanos / 1_000_000).coerceAtLeast(1)
         }
-        if (profile.address.isBlank() || profile.port !in 1..65535) return -1L
+        // 3.8.27 beta: Foxy connects through the fastest of several relays; the ping is the
+        // hop the connection really takes (the fastest relay), the same race the app runs.
+        val relay = FoxyRelays.race { r ->
+            runCatching { tcpConnectMillis(r.address, r.port, PRECHECK_TIMEOUT_MS) }.getOrDefault(-1L)
+        }.firstOrNull()?.second ?: -1L
+        if (relay > 0 && preferRelay) return relay
+        if (profile.address.isBlank() || profile.port !in 1..65535) return relay
         val direct = runCatching { tlsHandshakeMillis(profile.address, profile.port, PRECHECK_TIMEOUT_MS) }.getOrDefault(-1L)
-        if (direct > 0) return direct
-        // 3.8.26: since 3.8.25 Foxy connects through our relay server, so on lines
-        // where the Foxy edge itself is unreachable the direct probe said -1 even
-        // though Foxy works. Measure the hop the connection really takes instead.
-        return runCatching { tcpConnectMillis(FOXY_RELAY_HOST, FOXY_RELAY_PORT, PRECHECK_TIMEOUT_MS) }
-            .getOrDefault(-1L)
+        return when {
+            relay > 0 -> relay
+            direct > 0 -> direct
+            else -> -1L
+        }
     }
-
-    /** Keep in sync with RELAY_ADDRESS / RELAY_PORT in app/.../foxy/vpn/upstream/FoxyRelay.kt. */
-    private const val FOXY_RELAY_HOST = "51.20.171.107"
-    private const val FOXY_RELAY_PORT = 443
 
     fun shouldPrecheck(profile: VpnProfile): Boolean {
         if (profile.address.isBlank() || profile.address == "-") return false

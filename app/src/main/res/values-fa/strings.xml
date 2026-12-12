@@ -232,9 +232,9 @@
     <string name="zsx_wrong_password">رمز نادرست است</string>
     <string name="zsx_imported">کانفیگ قفل‌شده وارد شد</string>
     <string name="zsx_invalid">فایل ‎.zsx‎ معتبر نیست</string>
-    <string name="zsx_legacy">این کانفیگ قفل‌شده با نسخهٔ قدیمی‌تر Rdx VPN ساخته شده است. از فرستنده بخواهید نسخهٔ تازه‌ای بفرستد.</string>
+    <string name="zsx_legacy">این کانفیگ قفل‌شده با نسخهٔ قدیمی‌تر ⁦RDX VPN™⁩ ساخته شده است. از فرستنده بخواهید نسخهٔ تازه‌ای بفرستد.</string>
 
-    <string name="cd_app_logo">نشان Rdx VPN</string>
+    <string name="cd_app_logo">نشان ⁦RDX VPN™⁩</string>
     <string name="cd_connection_status">وضعیت اتصال</string>
     <string name="cd_settings">باز کردن تنظیمات</string>
 
@@ -405,7 +405,7 @@
 
     <string name="notif_channel_name">وضعیت اتصال</string>
     <string name="notif_channel_desc">هنگام اتصال، تونل، سرعت و مدت زمان را زنده نشان می‌دهد</string>
-    <string name="notif_channel_foxy">Rdx VPN · تونل فایرفاکس</string>
+    <string name="notif_channel_foxy">⁦RDX VPN™⁩ · تونل فایرفاکس</string>
     <string name="fcm_channel_name">اعلان‌های RDX</string>
     <string name="fcm_channel_desc">خبرهای RDX VPN، مثل نسخه جدید</string>
     <string name="notif_speeds">↓ %1$s   ↑ %2$s</string>
@@ -610,7 +610,7 @@
     <string name="notif_chip_on">روشن</string>
     <string name="notif_chip_off">خاموش</string>
     <string name="notif_title_disconnected">تونل متوقف شد</string>
-    <string name="notif_kill_switch_body">تونل قطع شد. کلید محافظ جلوی ترافیک را گرفته و Rdx VPN به محض برگشتن شبکه دوباره وصل می‌شود.</string>
+    <string name="notif_kill_switch_body">تونل قطع شد. کلید محافظ جلوی ترافیک را گرفته و ⁦RDX VPN™⁩ به محض برگشتن شبکه دوباره وصل می‌شود.</string>
     <string name="widget_no_server">سروری انتخاب نشده</string>
     <string name="widget_description">اتصال یا قطع، همراه با وضعیت و سرعت زنده.</string>
     <string name="chain_member_missing">اعضای گم‌شدهٔ زنجیره: %1$s</string>
@@ -660,7 +660,7 @@
     <string name="snispoof_no_ack">سرور لبه بستهٔ جعلی را تأیید نکرد و همهٔ اتصال‌ها ریست شدند. این شبکه یا این IP تمیز اجازهٔ این روش را نمی‌دهد — یک IP تمیز دیگر را امتحان کن.</string>
     <string name="qr_scan_hint">دوربین را روی کد QR بگیرید</string>
     <string name="qr_scan_chunk_progress">بخش %1$d از %2$d — برای بقیه ثابت نگه دارید</string>
-    <string name="tile_label">Rdx VPN</string>
+    <string name="tile_label">RDX VPN™</string>
     <string name="switch_server_timeout">تعویض سرور انجام نشد — اتصال قبلی قطع نشد.</string>
     <string name="engine_failed_with_reason">%1$s: %2$s</string>
     <string name="engine_failed_ssh">اتصال SSH ناموفق بود</string>
@@ -676,8 +676,8 @@
     <string name="engine_invalid_config_dnstunnel">پیکربندی تونل DNS نامعتبر است</string>
     <string name="engine_invalid_config_masterdns">پیکربندی MasterDNS نامعتبر است</string>
     <string name="engine_invalid_config_openconnect">پیکربندی OpenConnect نامعتبر است</string>
-    <string name="deeplink_open_label">وارد کردن در Rdx VPN</string>
-    <string name="engine_ikev2_needs_app">پروفایل IKEv2 را VPN همیشه‌روشن نمی‌تواند راه بیندازد. برای اتصال، Rdx VPN را باز کنید.</string>
+    <string name="deeplink_open_label">وارد کردن در ⁦RDX VPN™⁩</string>
+    <string name="engine_ikev2_needs_app">پروفایل IKEv2 را VPN همیشه‌روشن نمی‌تواند راه بیندازد. برای اتصال، ⁦RDX VPN™⁩ را باز کنید.</string>
     <string name="auto_notif_remark">خودکار · %1$s</string>
     <string name="auto_no_members">هیچ سروری در این گروه برای حالت خودکار قابل استفاده نیست</string>
     <string name="auto_all_excluded">همهٔ سرورهای این گروه در کشورهایی هستند که از حالت خودکار کنار گذاشته‌اید. خودتان سروری انتخاب کنید یا فهرست کشورهای کنارگذاشته را تغییر دهید.</string>
@@ -704,5 +704,5 @@
     <string name="aether_chain_unsupported">Aether را نمی‌توان داخل زنجیرهٔ پروکسی استفاده کرد.</string>
     <string name="widget_download">دانلود</string>
     <string name="widget_upload">آپلود</string>
-    <string name="widget_toggle_label">کلید Rdx VPN</string>
+    <string name="widget_toggle_label">کلید ⁦RDX VPN™⁩</string>
     <string name="widget_toggle_description">با یک لمس وصل یا قطع کنید.</string></resources>

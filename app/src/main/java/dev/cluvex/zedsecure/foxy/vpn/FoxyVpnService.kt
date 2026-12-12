@@ -620,6 +620,12 @@ class FoxyVpnService : VpnService() {
             fun noteDialFailure() {
                 if (!lastDialUsedRelay) return
                 relayConsecutiveFailures++
+                // 3.8.27 beta: try the next fastest relay before giving up on relays.
+                if (relayConsecutiveFailures == RELAY_MAX_CONSECUTIVE_FAILURES && FoxyRelay.failover()) {
+                    relayConsecutiveFailures = 0
+                    AppLogger.w(TAG, "relay: switched to the next relay server (${FoxyRelay.currentRelayName})")
+                    return
+                }
                 if (relayConsecutiveFailures == RELAY_MAX_CONSECUTIVE_FAILURES) {
                     AppLogger.w(
                         TAG,

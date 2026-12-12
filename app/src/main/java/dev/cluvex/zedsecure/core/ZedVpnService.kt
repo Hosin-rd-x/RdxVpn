@@ -364,7 +364,7 @@ class ZedVpnService : VpnService() {
         sniSpoofEdge = spoofBypassIp
         val descriptor = try {
             Builder().apply {
-                setSession(remark.ifBlank { "Rdx VPN" })
+                setSession(remark.ifBlank { "RDX VPN™" })
                 setMtu(tunMtu)
 
                 addAddress(iface.ipv4Router, 30)

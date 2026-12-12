@@ -46,6 +46,6 @@ object SubscriptionParser {
     private fun splitLines(text: String): List<String> =
         text.lineSequence()
             .map { it.trim() }
-            .filter { it.isNotEmpty() && ConfigParser.isSupportedLink(it) }
+            .filter { it.isNotEmpty() && (ConfigParser.isSupportedLink(it) || SubscriptionExtraLinks.handles(it)) }
             .toList()
 }

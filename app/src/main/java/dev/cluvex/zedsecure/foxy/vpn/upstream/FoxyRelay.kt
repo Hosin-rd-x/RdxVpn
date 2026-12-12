@@ -19,15 +19,14 @@ import java.security.SecureRandom
 
 private const val TAG = "FoxyRelay"
 
-// Rdx 3.8.25: our own server (rdx-second), VLESS + TLS + Vision on 443. The phone's
-// carrier only ever sees this TLS connection; the Foxy edge TLS (SNI *.fastly-masque.net,
-// certificate verified by the app) runs end-to-end INSIDE it, so the exit IP is still
-// the Foxy/Mozilla exit of the picked country, never our server.
-private const val RELAY_ADDRESS = "51.20.171.107"
-private const val RELAY_PORT = 443
-private const val RELAY_SERVER_NAME = "direct2.hosinrdx.ir"
-private const val RELAY_UUID = "7713f32f-7cca-40ca-a1ce-084328c2f2c3"
-private const val RELAY_FLOW = "xtls-rprx-vision"
+// Rdx 3.8.25: our own server, VLESS + TLS + Vision. The phone's carrier only ever sees this
+// TLS connection; the Foxy edge TLS (SNI *.fastly-masque.net, certificate verified by the app)
+// runs end-to-end INSIDE it, so the exit IP is still the Foxy/Mozilla exit of the picked
+// country, never our server.
+// Rdx 3.8.27 beta: several relays (shared FoxyRelays.ALL). All are probed at once, the fastest
+// is used, and the rest are kept, fastest first, as fallbacks before dialing the edge directly.
+private val RELAY_UUID = dev.cluvex.zedsecure.data.net.FoxyRelays.UUID
+private val RELAY_FLOW = dev.cluvex.zedsecure.data.net.FoxyRelays.FLOW
 
 /** How long the quick "is our server reachable at all" probe may take before we give up
  *  on the relay for this connect and dial the edge directly (today's behaviour). */
@@ -66,22 +65,14 @@ internal object FoxyRelay {
         }
         stopLocked()
 
-        val probeStartedAt = System.currentTimeMillis()
-        val reachable = runCatching {
-            Socket().use { socket ->
-                ControlPlaneHttp.socketProtector?.invoke(socket)
-                socket.connect(InetSocketAddress(RELAY_ADDRESS, RELAY_PORT), RELAY_PROBE_TIMEOUT_MS)
-            }
-        }
-        if (reachable.isFailure) {
-            AppLogger.w(
-                TAG,
-                "our relay server is not reachable right now (${reachable.exceptionOrNull()?.message}); " +
-                    "dialing the edge directly",
-            )
+        val ranked = probeAllRelays()
+        if (ranked.isEmpty()) {
+            AppLogger.w(TAG, "none of our relay servers is reachable right now; dialing the edge directly")
             return null
         }
-        AppLogger.i(TAG, "relay server reachable in ${System.currentTimeMillis() - probeStartedAt}ms")
+        AppLogger.i(TAG, "relays reachable: " + ranked.joinToString { "${it.first.name} ${it.second}ms" })
+        fallbacks = ranked.drop(1).map { it.first }.toMutableList()
+        relay = ranked.first().first
 
         XrayController.init(appContext)
 
@@ -95,7 +86,7 @@ internal object FoxyRelay {
             override fun shutdown(): Long = 0
         })
         try {
-            core.startLoop(buildConfig(port, user, pass), 0)
+            core.startLoop(buildConfig(port, user, pass, relay!!), 0)
         } catch (e: Exception) {
             AppLogger.w(TAG, "relay core failed to start", e)
             runCatching { core.stopLoop() }
@@ -114,8 +105,58 @@ internal object FoxyRelay {
             password = pass,
         )
         active = config
-        AppLogger.i(TAG, "relay up: loopback SOCKS5 port $port -> VLESS $RELAY_SERVER_NAME:$RELAY_PORT")
+        creds = Triple(port, user, pass)
+        AppLogger.i(TAG, "relay up: loopback SOCKS5 port $port -> VLESS ${relay?.sni}:${relay?.port}")
         return config
+    }
+
+    private var relay: dev.cluvex.zedsecure.data.net.FoxyRelays.Relay? = null
+    private var fallbacks: MutableList<dev.cluvex.zedsecure.data.net.FoxyRelays.Relay> = mutableListOf()
+    private var creds: Triple<Int, String, String>? = null
+
+    /** Name of the relay in use, for logs. */
+    val currentRelayName: String? get() = relay?.name
+
+    private fun probeAllRelays(): List<Pair<dev.cluvex.zedsecure.data.net.FoxyRelays.Relay, Long>> =
+        kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+            dev.cluvex.zedsecure.data.net.FoxyRelays.race { r ->
+                val started = System.currentTimeMillis()
+                Socket().use { socket ->
+                    ControlPlaneHttp.socketProtector?.invoke(socket)
+                    socket.connect(InetSocketAddress(r.address, r.port), RELAY_PROBE_TIMEOUT_MS)
+                }
+                (System.currentTimeMillis() - started).coerceAtLeast(1)
+            }
+        }
+
+    /**
+     * Moves the running relay to the next fastest server, keeping the same loopback port
+     * and credentials so the session's proxy config stays valid. False when no relay is
+     * left (the caller then dials the edge directly).
+     */
+    @Synchronized
+    fun failover(): Boolean {
+        val c = creds ?: return false
+        if (active == null) return false
+        while (fallbacks.isNotEmpty()) {
+            val next = fallbacks.removeAt(0)
+            runCatching { controller?.let { if (it.isRunning) it.stopLoop() } }
+            val core = Libv2ray.newCoreController(object : CoreCallbackHandler {
+                override fun onEmitStatus(status: Long, message: String?): Long = 0
+                override fun startup(): Long = 0
+                override fun shutdown(): Long = 0
+            })
+            val ok = runCatching { core.startLoop(buildConfig(c.first, c.second, c.third, next), 0) }.isSuccess && core.isRunning
+            if (ok) {
+                controller = core
+                AppLogger.w(TAG, "relay ${relay?.name} kept failing; switched to ${next.name} (${next.sni}:${next.port})")
+                relay = next
+                return true
+            }
+            runCatching { core.stopLoop() }
+            AppLogger.w(TAG, "relay ${next.name} failed to start; trying the next one")
+        }
+        return false
     }
 
     @Synchronized
@@ -128,6 +169,9 @@ internal object FoxyRelay {
         controller = null
         val wasActive = active != null
         active = null
+        creds = null
+        relay = null
+        fallbacks = mutableListOf()
         if (core != null) {
             runCatching { if (core.isRunning) core.stopLoop() }
                 .onFailure { AppLogger.w(TAG, "error stopping the relay core", it) }
@@ -135,7 +179,7 @@ internal object FoxyRelay {
         if (wasActive) AppLogger.i(TAG, "relay stopped")
     }
 
-    private fun buildConfig(port: Int, user: String, pass: String): String {
+    private fun buildConfig(port: Int, user: String, pass: String, relay: dev.cluvex.zedsecure.data.net.FoxyRelays.Relay): String {
         val inbound = JSONObject()
             .put("tag", "foxy-relay-in")
             .put("listen", LOOPBACK)
@@ -157,8 +201,8 @@ internal object FoxyRelay {
                     "vnext",
                     JSONArray().put(
                         JSONObject()
-                            .put("address", RELAY_ADDRESS)
-                            .put("port", RELAY_PORT)
+                            .put("address", relay.address)
+                            .put("port", relay.port)
                             .put(
                                 "users",
                                 JSONArray().put(
@@ -179,7 +223,7 @@ internal object FoxyRelay {
                     .put(
                         "tlsSettings",
                         JSONObject()
-                            .put("serverName", RELAY_SERVER_NAME)
+                            .put("serverName", relay.sni)
                             .put("fingerprint", "chrome")
                             .put("alpn", JSONArray().put("h2").put("http/1.1")),
                     ),

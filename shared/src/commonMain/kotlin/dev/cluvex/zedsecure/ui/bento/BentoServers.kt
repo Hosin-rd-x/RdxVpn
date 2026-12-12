@@ -143,6 +143,8 @@ fun BentoServerRow(
     shape: Shape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    pingApprox: Boolean = false,
+    gaming: Boolean = false,
     menu: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     val c = Bento.colors
@@ -163,7 +165,17 @@ fun BentoServerRow(
         if (country != null) BentoFlag(country, size = 38.dp, corner = 13.dp) else BentoProtocolBadge(protocol)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(name, style = BentoType.rowTitle(), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    name,
+                    style = BentoType.rowTitle(),
+                    color = c.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (gaming) dev.cluvex.zedsecure.ui.servers.GamingTag()
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     plain,
@@ -186,7 +198,7 @@ fun BentoServerRow(
         if (showPing && pingMs != null) {
             Spacer(Modifier.width(8.dp))
             Text(
-                if (pingMs > 0) "%d ms".format(pingMs) else "—",
+                dev.cluvex.zedsecure.ui.servers.pingLabel(pingMs, pingApprox),
                 style = BentoType.number(13.5.sp),
                 color = c.pingColor(pingMs),
                 maxLines = 1,

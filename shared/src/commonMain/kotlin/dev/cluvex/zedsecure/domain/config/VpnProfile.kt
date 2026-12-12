@@ -106,6 +106,17 @@ data class VpnProfile(
     val bytesUp: Long = 0,
 
     val note: String? = null,
+
+    // Rdx 3.8.27 beta: quality history (see data.net.PingQuality). Defaults keep
+    // profiles saved by older versions loadable.
+    /** The last ping was an estimate (UDP-only engine or no direct way to measure). Shown as "~". */
+    val pingApprox: Boolean = false,
+    val avgPingMs: Int? = null,
+    val okCount: Int = 0,
+    val failCount: Int = 0,
+    val connectOk: Int = 0,
+    val connectFail: Int = 0,
+    val lastOkAt: Long = 0,
 ) {
     val isCustom: Boolean get() = source is ProfileSource.RawJson
 
@@ -137,6 +148,8 @@ data class VpnProfile(
     val isFoxy: Boolean get() = source is ProfileSource.Foxy
     val isSstp: Boolean get() = source is ProfileSource.Sstp
     val isAether: Boolean get() = source is ProfileSource.Aether
+    /** 3.8.27 beta: per-device WireGuard line (rdxwg://). */
+    val isRdxWg: Boolean get() = (source as? ProfileSource.Link)?.link?.let(RdxWgLink::handles) == true
 
     /**
      * Short engine label for display (widget, home). Plain source mapping
@@ -273,7 +286,13 @@ data class VpnProfile(
         options: XrayJsonBuilder.BuildOptions = XrayJsonBuilder.BuildOptions(),
         forSpeedtest: Boolean = false,
     ): String = when (val src = source) {
-        is ProfileSource.Link -> if (SingBoxLinks.handles(src.link)) {
+        is ProfileSource.Link -> if (RdxWgLink.handles(src.link)) {
+            // 3.8.27 beta: per-device WireGuard; runs from the peer config cached at registration.
+            val parsed = RdxWgLink.parse(src.link)
+            val wg = RdxWgLink.cachedWireguardLink(parsed)
+                ?: throw RdxWgException(RdxWgException.Kind.NotRegistered)
+            XrayJsonBuilder.build(ConfigParser.parse(wg), options = options, forSpeedtest = forSpeedtest)
+        } else if (SingBoxLinks.handles(src.link)) {
             val parsed = SingBoxLinks.parse(src.link)
             XrayJsonBuilder.buildSingBox(parsed.fragment, parsed.name, options = options, forSpeedtest = forSpeedtest)
         } else {
@@ -613,6 +632,21 @@ data class VpnProfile(
             subscriptionId: String = "",
             name: String? = null,
         ): VpnProfile {
+            if (RdxWgLink.handles(link)) {
+                val parsed = RdxWgLink.parse(link)
+                return VpnProfile(
+                    id = id,
+                    name = name?.takeIf { it.isNotBlank() } ?: parsed.name,
+                    protocol = Protocol.WIREGUARD.name,
+                    address = parsed.regHost,
+                    port = parsed.regPort,
+                    transportLabel = "WireGuard",
+                    source = ProfileSource.Link(link),
+                    addedAt = addedAt,
+                    isLocked = locked,
+                    subscriptionId = subscriptionId,
+                )
+            }
             if (SingBoxLinks.handles(link)) {
                 val parsed = SingBoxLinks.parse(link)
                 val server = SingBoxJson.servers(parsed.fragment).firstOrNull()
