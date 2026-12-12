@@ -146,6 +146,9 @@ android {
             excludes += "/META-INF/*.DSA"
             excludes += "/META-INF/*.RSA"
             pickFirsts += "/META-INF/io.netty.versions.properties"
+            // 3.8.27-beta.4: BouncyCastle's post-quantum Picnic tables (~1.2 MB),
+            // used by nothing in the app.
+            excludes += "/org/bouncycastle/pqc/legacy/**"
         }
         jniLibs {
             useLegacyPackaging = true

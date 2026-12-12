@@ -1194,8 +1194,10 @@ class ZedVpnService : VpnService() {
         stopAether()
         scope.launch {
             val profile = try {
-                kotlinx.serialization.json.Json.decodeFromString(
-                    dev.cluvex.zedsecure.domain.config.AetherProfile.serializer(), configJson,
+                dev.cluvex.zedsecure.domain.config.AetherPsiphonRemoval.strip(
+                    kotlinx.serialization.json.Json.decodeFromString(
+                        dev.cluvex.zedsecure.domain.config.AetherProfile.serializer(), configJson,
+                    ),
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "bad Aether config", e)

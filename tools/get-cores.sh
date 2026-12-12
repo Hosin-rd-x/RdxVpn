@@ -56,6 +56,10 @@ case "$TARGET" in
     jni="$ROOT/app/src/main/jniLibs"
     mkdir -p "$ROOT/app/libs" "$jni"
     cp "$(fetch zedcore zedcore.aar)" "$ROOT/app/libs/zedcore.aar"
+    chmod u+w "$ROOT/app/libs/zedcore.aar"
+    # 3.8.27-beta.4: ship only the geo lists the presets use; any other
+    # code makes the app download the full files (GeoAutoFetch).
+    python3 "$ROOT/tools/trim-geo.py" "$ROOT/app/libs/zedcore.aar"
     for abi in arm64-v8a armeabi-v7a x86_64; do
       mkdir -p "$jni/$abi"
       # Tor was removed (2026-10-25): its binaries and geoip data are
@@ -90,10 +94,12 @@ case "$TARGET" in
       mkdir -p "$jni/$abi"
       rm -rf "$CACHE/aether-$abi"
       mkdir -p "$CACHE/aether-$abi"
-      tar -xzf "$(fetch aether "$asset")" -C "$CACHE/aether-$abi" aether pt/psiphon-tunnel-core
+      # 3.8.27-beta.4: the second Psiphon (pt/psiphon-tunnel-core, only
+      # used by "Psiphon chained through Aether") is no longer shipped.
+      tar -xzf "$(fetch aether "$asset")" -C "$CACHE/aether-$abi" aether
       cp "$CACHE/aether-$abi/aether" "$jni/$abi/libaether.so"
-      cp "$CACHE/aether-$abi/pt/psiphon-tunnel-core" "$jni/$abi/libpsiphon-tunnel-core.so"
-      chmod +x "$jni/$abi/libaether.so" "$jni/$abi/libpsiphon-tunnel-core.so"
+      rm -f "$jni/$abi/libpsiphon-tunnel-core.so"
+      chmod +x "$jni/$abi/libaether.so"
     done
     ;;
   linux)

@@ -50,7 +50,8 @@ object GeoAutoFetch {
 
     private suspend fun fetchIfNeeded(geo: GeoAssets, settings: AppSettings, connected: Boolean) {
         lock.withLock {
-            if (!settings.usesGeoFiles() || geo.allPresent()) return
+            if (!settings.usesGeoFiles()) return
+            if (geo.allPresent() && !geo.lacksCodesFor(settings)) return
             val now = currentTimeMillis()
             val last = if (connected) lastProxied else lastDirect
             if (now - last < RETRY_MS) return

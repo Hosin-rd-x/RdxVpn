@@ -101,8 +101,7 @@ data class AetherManualSettings(
         addAll(listOf("--scan", scanMode))
         // Obfuscation shapes the UDP of WireGuard and HTTP/3 alone, so
         // MASQUE over HTTP/2 takes none; "auto" is the core's own choice.
-        val masqueOverH2 = isOverMasque && transport == TRANSPORT_H2 &&
-            psiphon != PSIPHON_REVERSE && psiphon != PSIPHON_ONLY
+        val masqueOverH2 = isOverMasque && transport == TRANSPORT_H2
         if (noize != NOIZE_AUTO && !masqueOverH2) {
             addAll(listOf("--noize", noize))
         }
@@ -158,25 +157,8 @@ data class AetherManualSettings(
                 settingValue(peer)?.let { addAll(listOf("--peer", AetherPeer.normalize(it))) }
             }
         }
-        when (psiphon) {
-            PSIPHON_CHAIN -> add("--psiphon")
-            PSIPHON_REVERSE -> add("--psiphon-reverse")
-            PSIPHON_ONLY -> add("--psiphon-only")
-        }
-        if (psiphon != PSIPHON_OFF) {
-            addAll(listOf("--psiphon-mode", psiphonMode))
-            if (psiphonMode != PSIPHON_MODE_DIRECT) {
-                settingValue(psiphonCdnIps)?.let { addAll(listOf("--psiphon-cdn-ips", it)) }
-                if (psiphonCdnIps.isNotBlank()) {
-                    settingValue(psiphonCdnSni)?.let { addAll(listOf("--psiphon-cdn-sni", it)) }
-                }
-                canonicalCdnSets(psiphonCdnSets)?.let { addAll(listOf("--psiphon-cdn-sets", it)) }
-            }
-            settingValue(psiphonRegion)?.let { addAll(listOf("--psiphon-region", it)) }
-            if (psiphonBundledList) {
-                addAll(listOf("--psiphon-server-entries", "shipped-list"))
-            }
-        }
+        // 3.8.27-beta.4: Psiphon chaining was removed with its binary;
+        // any saved psiphon choice is ignored (plain Aether).
         settingValue(reconnectSecs)?.let { addAll(listOf("--reconnect-secs", it)) }
         settingValue(keepaliveSecs)?.let { addAll(listOf("--keepalive", it)) }
         settingValue(validateSecs)?.let { addAll(listOf("--validate-secs", it)) }
@@ -214,9 +196,6 @@ data class AetherManualSettings(
         rejected("--peer", peer)
         rejected("--mim-outer", outerPeer)
         rejected("--mim-inner", innerPeer)
-        rejected("--psiphon-cdn-ips", psiphonCdnIps)
-        rejected("--psiphon-cdn-sni", psiphonCdnSni)
-        rejected("--psiphon-region", psiphonRegion)
         rejected("--reconnect-secs", reconnectSecs)
         rejected("--keepalive", keepaliveSecs)
         rejected("--validate-secs", validateSecs)
@@ -235,22 +214,6 @@ data class AetherManualSettings(
             // Fragment is H2-only; on H3 the switch is hidden, but a
             // stored profile can still carry it.
             add("--fragment")
-        }
-        if (psiphon == PSIPHON_OFF) {
-            if (psiphonMode != PSIPHON_MODE_AUTO) add("--psiphon-mode")
-            if (psiphonRegion.isNotBlank()) add("--psiphon-region")
-            if (psiphonCdnIps.isNotBlank()) add("--psiphon-cdn-ips")
-            if (psiphonCdnSni.isNotBlank()) add("--psiphon-cdn-sni")
-            if (psiphonCdnSets.isNotBlank()) add("--psiphon-cdn-sets")
-        } else if (psiphonMode == PSIPHON_MODE_DIRECT) {
-            if (psiphonCdnIps.isNotBlank()) add("--psiphon-cdn-ips")
-            if (psiphonCdnSni.isNotBlank()) add("--psiphon-cdn-sni")
-            if (psiphonCdnSets.isNotBlank()) add("--psiphon-cdn-sets")
-        } else if (psiphonCdnIps.isBlank() && psiphonCdnSni.isNotBlank()) {
-            add("--psiphon-cdn-sni")
-        }
-        if (psiphonCdnSets.isNotBlank() && canonicalCdnSets(psiphonCdnSets) == null) {
-            add("--psiphon-cdn-sets")
         }
     }.distinct()
 

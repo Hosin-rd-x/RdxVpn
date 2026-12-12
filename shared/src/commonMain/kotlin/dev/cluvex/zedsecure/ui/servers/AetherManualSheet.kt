@@ -204,9 +204,7 @@ fun AetherManualSheet(
             // takes none, so the selector is disabled there with a note
             // instead of silently dropping the choice on save.
             val noizeDisabled = settings.isOverMasque &&
-                settings.transport == AetherManualSettings.TRANSPORT_H2 &&
-                settings.psiphon != AetherManualSettings.PSIPHON_REVERSE &&
-                settings.psiphon != AetherManualSettings.PSIPHON_ONLY
+                settings.transport == AetherManualSettings.TRANSPORT_H2
             PickerField(
                 label = stringResource(Res.string.aether_m_noize),
                 options = keepCurrent(
@@ -263,19 +261,7 @@ fun AetherManualSheet(
                                 val scanArgs = snapshot.toArgs() + listOf(
                                     "--no-quick-reconnect",
                                     "--bind", "127.0.0.1:1819",
-                                ) + if (snapshot.psiphon == AetherManualSettings.PSIPHON_CHAIN ||
-                                    snapshot.psiphon == AetherManualSettings.PSIPHON_REVERSE
-                                ) {
-                                    // The chain is served on its own port,
-                                    // like at connect time (there the chain
-                                    // takes 1819 and the tunnel 1820; the
-                                    // scan verifies the tunnel on 1819, so
-                                    // the chain takes the core's default
-                                    // 1821 here).
-                                    listOf("--psiphon-bind", "127.0.0.1:1821")
-                                } else {
-                                    emptyList()
-                                }
+                                )
                                 val result = onScan(scanArgs) { }
                                 scanRunning = false
                                 scanJob = null
@@ -388,66 +374,13 @@ fun AetherManualSheet(
                 )
             }
 
-            PickerField(
-                label = stringResource(Res.string.aether_m_psiphon),
-                options = keepCurrent(
-                    listOf(
-                        AetherManualSettings.PSIPHON_OFF to stringResource(Res.string.aether_m_psiphon_off),
-                        AetherManualSettings.PSIPHON_CHAIN to stringResource(Res.string.aether_m_psiphon_chain),
-                        AetherManualSettings.PSIPHON_REVERSE to stringResource(Res.string.aether_m_psiphon_reverse),
-                        AetherManualSettings.PSIPHON_ONLY to stringResource(Res.string.aether_m_psiphon_only),
-                    ),
-                    settings.psiphon,
-                ),
-                selected = settings.psiphon,
-                onSelect = { settings = settings.copy(psiphon = it) },
+            // 3.8.27-beta.4: the Psiphon chain options were removed with
+            // the chained Psiphon binary; Aether always runs direct.
+            Text(
+                stringResource(Res.string.aether_m_direct_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (settings.psiphon != AetherManualSettings.PSIPHON_OFF) {
-                Text(
-                    stringResource(Res.string.aether_m_chained_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                PickerField(
-                    label = stringResource(Res.string.aether_m_psiphon_mode),
-                    options = keepCurrent(
-                        listOf(
-                            AetherManualSettings.PSIPHON_MODE_AUTO to stringResource(Res.string.aether_m_psiphon_mode_auto),
-                            AetherManualSettings.PSIPHON_MODE_CDN to stringResource(Res.string.aether_m_psiphon_mode_cdn),
-                            AetherManualSettings.PSIPHON_MODE_DIRECT to stringResource(Res.string.aether_m_psiphon_mode_direct),
-                        ),
-                        settings.psiphonMode,
-                    ),
-                    selected = settings.psiphonMode,
-                    onSelect = { settings = settings.copy(psiphonMode = it) },
-                )
-                PsiphonCountryField(
-                    selected = settings.psiphonRegion,
-                    onSelect = { settings = settings.copy(psiphonRegion = it) },
-                    label = stringResource(Res.string.aether_m_psiphon_region),
-                )
-                if (settings.psiphonMode != AetherManualSettings.PSIPHON_MODE_DIRECT) {
-                    F(settings.psiphonCdnIps, Res.string.aether_m_psiphon_cdn_ips) {
-                        settings = settings.copy(psiphonCdnIps = it)
-                    }
-                    F(settings.psiphonCdnSni, Res.string.aether_m_psiphon_cdn_sni) {
-                        settings = settings.copy(psiphonCdnSni = it)
-                    }
-                    F(settings.psiphonCdnSets, Res.string.aether_m_psiphon_cdn_sets, "cloudflare, fastly") {
-                        settings = settings.copy(psiphonCdnSets = it)
-                    }
-                }
-                SwitchRow(
-                    stringResource(Res.string.aether_m_psiphon_bundled),
-                    settings.psiphonBundledList,
-                ) { settings = settings.copy(psiphonBundledList = it) }
-            } else {
-                Text(
-                    stringResource(Res.string.aether_m_direct_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
 
             F(settings.reconnectSecs, Res.string.aether_m_reconnect, numeric = true) {
                 settings = settings.copy(reconnectSecs = it)

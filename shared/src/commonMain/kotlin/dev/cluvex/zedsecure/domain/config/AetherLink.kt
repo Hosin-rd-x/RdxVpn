@@ -93,12 +93,8 @@ object AetherLink {
                 }
             }
             add("--quick-reconnect")
-            if (params["psiphon"]?.lowercase() == "chain") {
-                add("--psiphon")
-                add("--psiphon-mode")
-                add(params["psiphon_mode"]?.takeIf { it.isNotBlank() } ?: "auto")
-                add("--psiphon-server-entries"); add("shipped-list")
-            }
+            // 3.8.27-beta.4: psiphon=chain is ignored (the chained Psiphon
+            // binary is no longer shipped); the link imports as plain Aether.
         }
         return Parsed(
             name = name,

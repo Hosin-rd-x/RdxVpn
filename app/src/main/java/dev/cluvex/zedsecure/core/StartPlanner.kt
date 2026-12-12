@@ -273,7 +273,8 @@ class StartPlanner(context: Context) {
         }
         profile.aetherSettings()?.let {
             return kotlinx.serialization.json.Json.encodeToString(
-                dev.cluvex.zedsecure.domain.config.AetherProfile.serializer(), it,
+                dev.cluvex.zedsecure.domain.config.AetherProfile.serializer(),
+                dev.cluvex.zedsecure.domain.config.AetherPsiphonRemoval.strip(it),
             )
         }
         profile.dnsTunnelSettings()?.let { dnsTunnel ->

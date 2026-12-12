@@ -22,6 +22,22 @@ class GeoAssetsRepository(private val context: Context) : GeoAssets {
 
     override fun allPresent(): Boolean = state().all { it.present }
 
+    /** The slim bundled geo files are still in place (not a downloaded full copy). */
+    fun slimSeeded(): Boolean {
+        val prefs = context.getSharedPreferences(SEED_PREFS, Context.MODE_PRIVATE)
+        return FILES.any { name ->
+            val f = File(assetDir, name)
+            val recorded = prefs.getLong(seedSizeKey(name), -1L)
+            recorded > 0L && f.exists() && f.length() == recorded
+        }
+    }
+
+    override fun lacksCodesFor(settings: dev.cluvex.zedsecure.domain.model.AppSettings): Boolean {
+        if (!slimSeeded()) return false
+        val codes = GeoCodeReader.read(assetDir) ?: return true
+        return codes.missingIn(dev.cluvex.zedsecure.domain.config.RoutingMigration.effectiveRulesets(settings)).isNotEmpty()
+    }
+
     override fun state(): List<GeoAsset> = FILES.map { name ->
         val file = File(assetDir, name)
         GeoAsset(
