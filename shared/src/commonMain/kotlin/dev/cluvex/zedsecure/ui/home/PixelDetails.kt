@@ -95,8 +95,8 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 private val TileOuter = 26.dp
-private val TileInner = 8.dp
-private val TilePressed = 20.dp
+private val TileInner = 16.dp // 3.8.27-beta.3: was 8.dp; no tile looks sharp next to the 26.dp outer corners
+private val TilePressed = 22.dp
 private val TileGap = 4.dp
 private val BadgeSize = 40.dp
 private const val SLOW_PING_MS = 250
@@ -267,7 +267,9 @@ private fun AddressTile(info: NetworkInfo, refreshLabel: String, onRefresh: () -
     val copiedText = stringResource(Res.string.copied)
     val shown = info.ipv4 ?: info.ipv6
     DetailTile(
-        corners = TileCorners(topStart = false, topEnd = false, bottomEnd = true, bottomStart = true),
+        // 3.8.27-beta.3: the IP tile is the middle piece now; the IP health tile
+        // below it closes the group with the big outer corners.
+        corners = TileCorners(topStart = false, topEnd = false, bottomEnd = false, bottomStart = false),
         loading = info.placeLoading,
         onClick = onRefresh,
         onClickLabel = refreshLabel,
@@ -337,7 +339,10 @@ private fun IpHealthTile(
     val cs = MaterialTheme.colorScheme
     val tone = riskTone(health)
     DetailTile(
-        corners = TileCorners(topStart = false, topEnd = false, bottomEnd = false, bottomStart = false),
+        // 3.8.27-beta.3: last tile of the group, so it gets the same big outer
+        // corners as Location / Ping at the top (it used to be all small corners
+        // and looked sharper than the rest).
+        corners = TileCorners(topStart = false, topEnd = false, bottomEnd = true, bottomStart = true),
         loading = health.loading,
         onClick = onRefresh,
         onClickLabel = refreshLabel,
