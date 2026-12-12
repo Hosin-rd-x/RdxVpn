@@ -23,6 +23,8 @@ object RdxWgLink {
         val epHost: String,
         val epPort: Int,
         val name: String,
+        /** The line names its own endpoint (e.g. a second IP of the same server): it wins over the server's answer. */
+        val epExplicit: Boolean = false,
     ) {
         val registerUrl: String get() = "https://${hostForUrl(regHost)}:$regPort/wg/register"
         val cacheKey: String get() = "$regHost:$regPort|$epHost:$epPort"
@@ -51,7 +53,7 @@ object RdxWgLink {
             ?.let { it.first to (it.second ?: DEFAULT_WG_PORT) }
             ?: (regHost to DEFAULT_WG_PORT)
         val name = ConfigParser.percentDecode(fragment).trim().ifBlank { "$regHost WireGuard" }
-        return Parsed(regHost, regPort, epHost, epPort, name)
+        return Parsed(regHost, regPort, epHost, epPort, name, epExplicit = ep != null)
     }
 
     fun parseOrNull(link: String): Parsed? = runCatching { parse(link) }.getOrNull()
@@ -102,7 +104,8 @@ object RdxWgLink {
      * runs) from this device's private key and the server's answer.
      */
     fun toWireguardLink(parsed: Parsed, privateKey: String, r: RegisterResponse): String {
-        val endpoint = r.endpoint.trim().ifBlank { "${parsed.epHost}:${parsed.epPort}" }
+        val own = "${if (':' in parsed.epHost) "[${parsed.epHost}]" else parsed.epHost}:${parsed.epPort}"
+        val endpoint = if (parsed.epExplicit) own else r.endpoint.trim().ifBlank { own }
         val conf = buildString {
             appendLine("[Interface]")
             appendLine("PrivateKey = $privateKey")
