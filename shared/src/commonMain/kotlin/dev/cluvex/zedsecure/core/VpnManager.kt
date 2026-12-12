@@ -67,7 +67,6 @@ object VpnManager {
 
     const val KIND_SSH = "ssh"
 
-    const val KIND_SNISPOOF = "sni_spoof"
 
     const val KIND_OPENCONNECT = "openconnect"
 

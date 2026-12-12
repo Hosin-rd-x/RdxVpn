@@ -499,7 +499,6 @@ fun ServersScreen(
     var showIkev2 by rememberSaveable { mutableStateOf(false) }
     var showSstp by rememberSaveable { mutableStateOf(false) }
     var showSsh by rememberSaveable { mutableStateOf(false) }
-    var showSniSpoof by rememberSaveable { mutableStateOf(false) }
     // Rdx: chains can no longer be created from the add sheet (the entries
     // were removed), but existing chain profiles keep working: their edit
     // sheets below and the chain engine stay in place.
@@ -514,10 +513,6 @@ fun ServersScreen(
             !it.isSingBoxConfig
     }
 
-    val spoofCandidates = servers.filter {
-        it.rawPayload() != null && !it.isManagedTunnel && !it.isProxyChain &&
-            !it.isCrossChain && !it.isSniSpoof
-    }
     val crossCarriers = servers.filter { it.canCarryChain && !it.isCrossChain }
     val crossExits = servers.filter { it.canDialThroughProxy && !it.isCrossChain }
 
@@ -972,14 +967,6 @@ fun ServersScreen(
                                 overflowOpen = false
                                 locationView = !locationView
                                 repository.locationView = locationView
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.snispoof_add_title)) },
-                            leadingIcon = { Icon(painterResource(Res.drawable.ic_bolt), null) },
-                            onClick = {
-                                overflowOpen = false
-                                showSniSpoof = true
                             },
                         )
                         HorizontalDivider()
@@ -1734,10 +1721,6 @@ fun ServersScreen(
                 showAddSheet = false
                 showWarp = true
             },
-            onSniSpoof = {
-                showAddSheet = false
-                showSniSpoof = true
-            },
             // Null hides the entry; non-null shows it. The gate lives
             // here, not in AddServerSheet, so the sheet stays dumb.
             // Android always offers the entry; desktop does not ship
@@ -1909,18 +1892,6 @@ fun ServersScreen(
                 repository.setActive(saved.id)
                 onServerActivated()
                 onAetherConnect?.invoke()
-            },
-        )
-    }
-
-    if (showSniSpoof) {
-        SniSpoofSheet(
-            candidates = spoofCandidates,
-            onDismiss = { showSniSpoof = false },
-            onSave = { name, settings ->
-                showSniSpoof = false
-                repository.addSniSpoof(settings, name)
-                onServerActivated()
             },
         )
     }
@@ -2138,19 +2109,6 @@ fun ServersScreen(
                     onDismiss = { editTarget = null },
                     onSave = { name, settings ->
                         repository.addIkev2(settings, name, id = target.id)
-                        toastRes(Res.string.saved)
-                        editTarget = null
-                    },
-                )
-            }
-            target.isSniSpoof -> {
-                SniSpoofSheet(
-                    candidates = spoofCandidates,
-                    initial = target.sniSpoofSettings(),
-                    initialName = target.name,
-                    onDismiss = { editTarget = null },
-                    onSave = { name, settings ->
-                        repository.addSniSpoof(settings, name, id = target.id)
                         toastRes(Res.string.saved)
                         editTarget = null
                     },
@@ -2715,7 +2673,6 @@ private fun AddServerSheet(
     onSstpList: () -> Unit,
     onSsh: () -> Unit,
     onWarp: () -> Unit,
-    onSniSpoof: () -> Unit,
     // Null hides the Aether entry (unsupported device / unwired platform).
     onAether: (() -> Unit)? = null,
     onSubscription: () -> Unit,
@@ -2814,7 +2771,6 @@ private fun AddServerSheet(
 
                 OptionGroup(Res.string.add_group_tunnels)
                 Option(Res.drawable.ic_speed, Res.string.ssh_add_title, onSsh)
-                if (LocalPlatform.current.supportsSniSpoof) Option(Res.drawable.ic_bolt, Res.string.snispoof_add_title, onSniSpoof)
                 // Rdx: the DNS tunnels moved into this group; the separate
                 // DNS-tunnels group was removed.
                 Option(Res.drawable.ic_public, Res.string.dns_tunnel_add_title, onDnsTunnel)

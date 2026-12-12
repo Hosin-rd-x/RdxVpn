@@ -208,7 +208,6 @@ class StartPlanner(context: Context) {
         profile.ikev2Settings() != null -> VpnManager.KIND_IKEV2
         profile.isTor -> VpnManager.KIND_TOR
         profile.sshSettings() != null -> VpnManager.KIND_SSH
-        profile.sniSpoofSettings() != null -> VpnManager.KIND_SNISPOOF
         profile.isSingBoxConfig -> VpnManager.KIND_SINGBOX
         profile.aetherSettings() != null -> VpnManager.KIND_AETHER
         else -> VpnManager.KIND_XRAY
@@ -219,19 +218,6 @@ class StartPlanner(context: Context) {
         carrier: Boolean = false,
         resolveServers: Boolean = false,
     ): String {
-        profile.sniSpoofSettings()?.let { sniSpoof ->
-            val geoReady = GeoAssetsRepository(appContext).allPresent()
-            val xray = profile.toXrayConfigJson(
-                settingsRepository.settings.value.buildOptions(geoReady, carrier),
-            )
-            return org.json.JSONObject().apply {
-                put("xray", org.json.JSONObject(xray))
-                put("sni", org.json.JSONObject().apply {
-                    put("fakeSni", sniSpoof.fakeSni)
-                    put("cleanIp", sniSpoof.cleanIp)
-                })
-            }.toString()
-        }
         if (profile.isTor) return "tor"
         (profile.source as? dev.cluvex.zedsecure.domain.config.ProfileSource.SingBoxConfig)?.let { src ->
 

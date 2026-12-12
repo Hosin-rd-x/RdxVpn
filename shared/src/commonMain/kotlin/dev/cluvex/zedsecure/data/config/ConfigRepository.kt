@@ -239,9 +239,15 @@ class ConfigRepository(private val store: KeyValueStore) {
         }
 
         if (SniSpoofLink.isSniSpoofLink(trimmed)) {
+            // 3.8.27-beta.4: SNI spoof is gone; keep the config it wrapped.
             val (nm, prof) = SniSpoofLink.parse(trimmed)
                 ?: throw IllegalArgumentException("invalid snispoof:// link")
-            addSniSpoof(prof, nm)
+            val plain = dev.cluvex.zedsecure.domain.config.SniSpoofRemoval.plainProfile(
+                prof.link, newId(), currentTimeMillis(), nm, subscriptionId,
+            ) ?: throw IllegalArgumentException("invalid snispoof:// link")
+            _profiles.value = listOf(plain) + _profiles.value
+            persistProfiles()
+            if (_activeId.value == null) setActive(plain.id)
             return@runCatching 1
         }
 
@@ -1124,29 +1130,6 @@ class ConfigRepository(private val store: KeyValueStore) {
 
     fun lastAutoSelectPick(autoId: String): String? = store.getString(KEY_AUTO_PICK + autoId)
 
-    fun addSniSpoof(
-        settings: dev.cluvex.zedsecure.domain.config.SniSpoofProfile,
-        name: String,
-        id: String? = null,
-    ): VpnProfile {
-        val existing = id?.let { profile(it) }
-        val profile = VpnProfile.fromSniSpoof(
-            settings = settings,
-            id = existing?.id ?: newId(),
-            addedAt = existing?.addedAt ?: currentTimeMillis(),
-            name = name,
-        ).let { carryOver(existing, it) }
-
-        _profiles.value = if (existing != null) {
-            _profiles.value.map { if (it.id == profile.id) profile else it }
-        } else {
-            listOf(profile) + _profiles.value
-        }
-        persistProfiles()
-        if (_activeId.value == null) setActive(profile.id)
-        return profile
-    }
-
     fun addSsh(settings: dev.cluvex.zedsecure.domain.config.SshProfile, name: String): VpnProfile {
         val profile = VpnProfile.fromSsh(
             settings = settings,
@@ -1956,7 +1939,10 @@ class ConfigRepository(private val store: KeyValueStore) {
     private fun loadProfiles(): List<VpnProfile> {
         val raw = store.getString(KEY_PROFILES) ?: return emptyList()
         val loaded = runCatching { json.decodeFromString<List<VpnProfile>>(raw) }.getOrDefault(emptyList())
-        return repairOpenVpnType(loaded)
+        // 3.8.27-beta.4: saved SNI-spoof profiles become their plain config, once.
+        val unspoofed = dev.cluvex.zedsecure.domain.config.SniSpoofRemoval.migrate(loaded)
+            ?.also { store.putString(KEY_PROFILES, json.encodeToString(it)) } ?: loaded
+        return repairOpenVpnType(unspoofed)
     }
 
     private fun repairOpenVpnType(profiles: List<VpnProfile>): List<VpnProfile> {

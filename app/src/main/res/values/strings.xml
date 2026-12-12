@@ -584,12 +584,6 @@
     <string name="tor_bridges_ping">Ping</string>
     <string name="tor_bridges_unreachable">Unreachable</string>
     <string name="tor_bridges_empty">No bundled bridges for this transport.</string>
-    <string name="snispoof_add_title">Add SNI spoof (root)</string>
-    <string name="snispoof_root_warn">⚠ Requires a ROOTED device. This injects raw packets (fake TLS ClientHello), which needs root — it will not work on an unrooted phone.</string>
-    <string name="snispoof_link">Underlying link (VLESS / Trojan)</string>
-    <string name="snispoof_fake_sni">Fake SNI</string>
-    <string name="snispoof_clean_ip">Clean/edge IP (optional)</string>
-    <string name="snispoof_needs_root">SNI spoof needs a rooted device (root access was denied).</string>
     <string name="tor_advanced_group">Advanced (anti-censorship)</string>
     <string name="tor_fake_sni">Fake SNI</string>
     <string name="tor_fake_sni_sum">Make Tor\'s TLS imitate the hosts below (uTLS)</string>
@@ -666,8 +660,6 @@
     <string name="oc_cert_trust">Trust and connect</string>
     <string name="oc_cert_remember">Don\'t ask again for this server</string>
     <string name="dns_tunnel_unreachable">DNS tunnel started but no traffic got through. Try another resolver or transport.</string>
-    <string name="snispoof_no_traffic">SNI spoof came up but no traffic got through. Check the fake SNI and the clean IP.</string>
-    <string name="snispoof_no_ack">The edge never acknowledged the fake packet, so every connection was reset. This network or this clean IP does not allow the spoof — try a different clean IP.</string>
     <string name="qr_scan_hint">Point the camera at a QR code</string>
     <string name="qr_scan_chunk_progress">Part %1$d of %2$d — hold still for the rest</string>
     <string name="tile_label">RDX VPN™</string>
@@ -676,12 +668,10 @@
     <string name="engine_failed_ssh">SSH failed to connect</string>
     <string name="engine_failed_dnstunnel">DNS tunnel failed to start</string>
     <string name="engine_failed_ssh_over_dns">SSH over DNS failed to connect</string>
-    <string name="engine_failed_snispoof">SNI spoof failed to start</string>
     <string name="engine_failed_tunnel">The tunnel failed to start</string>
     <string name="engine_singbox_failed">sing-box failed to start</string>
     <string name="engine_missing_config">The configuration is missing</string>
     <string name="engine_no_interface">Could not create the VPN interface</string>
-    <string name="engine_snispoof_no_outbound">SNI spoof: the config has no proxy outbound</string>
     <string name="engine_invalid_config_ssh">The SSH configuration is invalid</string>
     <string name="engine_invalid_config_dnstunnel">The DNS tunnel configuration is invalid</string>
     <string name="engine_invalid_config_masterdns">The MasterDNS configuration is invalid</string>

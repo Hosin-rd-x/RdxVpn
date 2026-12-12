@@ -65,7 +65,8 @@ case "$TARGET" in
       # Tor was removed (2026-10-25): its binaries and geoip data are
       # gone from the app on purpose, so it is not fetched here anymore.
       # Desktop targets below still fetch Tor; only Android drops it.
-      for core in snispoof hev; do
+      # 3.8.27-beta.4: the root-only SNI-spoof engine is no longer shipped.
+      for core in hev; do
         unzip -q -o "$(fetch "$core" "$core-android-$abi.zip")" -d "$jni/$abi"
       done
     done

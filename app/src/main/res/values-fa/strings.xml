@@ -576,12 +576,6 @@
     <string name="tor_bridges_ping">پینگ</string>
     <string name="tor_bridges_unreachable">در دسترس نیست</string>
     <string name="tor_bridges_empty">برای این ترنسپورت پل داخلی‌ای نیست.</string>
-    <string name="snispoof_add_title">افزودن SNI spoof (روت)</string>
-    <string name="snispoof_root_warn">⚠ به گوشیِ روت‌شده نیاز دارد. این روش پکت خام تزریق می‌کند (ClientHello جعلی) که روت لازم دارد — روی گوشی بدون روت کار نمی‌کند.</string>
-    <string name="snispoof_link">لینک زیرین (VLESS / Trojan)</string>
-    <string name="snispoof_fake_sni">SNI جعلی</string>
-    <string name="snispoof_clean_ip">IP تمیز/edge (اختیاری)</string>
-    <string name="snispoof_needs_root">SNI spoof به گوشی روت‌شده نیاز دارد (دسترسی روت رد شد).</string>
     <string name="tor_advanced_group">پیشرفته (ضدسانسور)</string>
     <string name="tor_fake_sni">SNI جعلی</string>
     <string name="tor_fake_sni_sum">TLSِ تور، هاست‌های زیر را تقلید کند (uTLS)</string>
@@ -656,8 +650,6 @@
     <string name="oc_cert_trust">اعتماد و اتصال</string>
     <string name="oc_cert_remember">دیگر برای این سرور نپرس</string>
     <string name="dns_tunnel_unreachable">تونل DNS بالا آمد ولی هیچ ترافیکی رد نشد. رزولور یا نوع انتقال دیگری را امتحان کنید.</string>
-    <string name="snispoof_no_traffic">‏SNI spoof بالا آمد ولی هیچ ترافیکی رد نشد. SNI جعلی و آی‌پی تمیز را بررسی کنید.</string>
-    <string name="snispoof_no_ack">سرور لبه بستهٔ جعلی را تأیید نکرد و همهٔ اتصال‌ها ریست شدند. این شبکه یا این IP تمیز اجازهٔ این روش را نمی‌دهد — یک IP تمیز دیگر را امتحان کن.</string>
     <string name="qr_scan_hint">دوربین را روی کد QR بگیرید</string>
     <string name="qr_scan_chunk_progress">بخش %1$d از %2$d — برای بقیه ثابت نگه دارید</string>
     <string name="tile_label">RDX VPN™</string>
@@ -666,12 +658,10 @@
     <string name="engine_failed_ssh">اتصال SSH ناموفق بود</string>
     <string name="engine_failed_dnstunnel">تونل DNS راه نیفتاد</string>
     <string name="engine_failed_ssh_over_dns">اتصال SSH روی DNS ناموفق بود</string>
-    <string name="engine_failed_snispoof">SNI spoof راه نیفتاد</string>
     <string name="engine_failed_tunnel">تونل راه نیفتاد</string>
     <string name="engine_singbox_failed">sing-box اجرا نشد</string>
     <string name="engine_missing_config">پیکربندی موجود نیست</string>
     <string name="engine_no_interface">رابط VPN ساخته نشد</string>
-    <string name="engine_snispoof_no_outbound">SNI spoof: کانفیگ خروجی پراکسی ندارد</string>
     <string name="engine_invalid_config_ssh">پیکربندی SSH نامعتبر است</string>
     <string name="engine_invalid_config_dnstunnel">پیکربندی تونل DNS نامعتبر است</string>
     <string name="engine_invalid_config_masterdns">پیکربندی MasterDNS نامعتبر است</string>

@@ -731,7 +731,6 @@
     <string name="tor_bridges_ping">پینگ</string>
     <string name="tor_bridges_unreachable">در دسترس نیست</string>
     <string name="tor_bridges_empty">برای این ترنسپورت پل داخلی‌ای نیست.</string>
-    <string name="snispoof_add_title">افزودن SNI spoof (روت)</string>
     <string name="foxy_edit_title">ویرایش سرور فایرفاکس</string>
     <string name="foxy_label">برچسب (کشور / شهر)</string>
     <string name="foxy_add_title">تونل فایرفاکس</string>
@@ -742,11 +741,6 @@
     <string name="foxy_import_started">در حال گرفتن کانفیگ‌های فایرفاکس…</string>
     <string name="foxy_import_busy">گرفتن کانفیگ‌های فایرفاکس در جریان است؛ کمی صبر کنید</string>
     <string name="foxy_unavailable">تونل فایرفاکس در این نسخه در دسترس نیست</string>
-    <string name="snispoof_root_warn">⚠ به گوشیِ روت‌شده نیاز دارد. این روش پکت خام تزریق می‌کند (ClientHello جعلی) که روت لازم دارد — روی گوشی بدون روت کار نمی‌کند.</string>
-    <string name="snispoof_link">کانفیگ زیرین (لینک یا JSON کامل)</string>
-    <string name="snispoof_fake_sni">SNI جعلی</string>
-    <string name="snispoof_clean_ip">IP تمیز/edge (اختیاری)</string>
-    <string name="snispoof_needs_root">SNI spoof به گوشی روت‌شده نیاز دارد (دسترسی روت رد شد).</string>
     <string name="tor_advanced_group">پیشرفته (ضدسانسور)</string>
     <string name="tor_fake_sni">SNI جعلی</string>
     <string name="tor_fake_sni_sum">TLSِ تور، هاست‌های زیر را تقلید کند (uTLS)</string>
@@ -1144,10 +1138,6 @@
     <string name="wg_obfuscate_enable">مبهم‌سازی کن</string>
     <string name="wg_obfuscate_keep">همین‌طور بماند</string>
     <string name="wg_obfuscate_done">مبهم‌سازی روی %1$d کانفیگ فعال شد</string>
-    <string name="snispoof_pick_server">سروری که می‌پیچیم</string>
-    <string name="snispoof_pick_hint">یکی از سرورهایت را انتخاب کن</string>
-    <string name="snispoof_paste_instead">به‌جایش کانفیگ را پیست کن</string>
-    <string name="snispoof_use_picker">از سرورهای خودم انتخاب کن</string>
     <string name="action_share_qr">اشتراک با QR</string>
     <string name="action_close">بستن</string>
     <string name="copied">کپی شد</string>

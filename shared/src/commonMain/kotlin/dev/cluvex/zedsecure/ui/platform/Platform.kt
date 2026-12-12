@@ -63,7 +63,6 @@ interface Platform {
 
     val supportsSystemProxy: Boolean get() = false
 
-    val supportsSniSpoof: Boolean get() = true
 
     /** Whether the prebuilt Aether Android binary can run here (API 29+). */
     val supportsAether: Boolean get() = false

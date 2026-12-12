@@ -275,7 +275,7 @@ object PingService {
     }
 
     fun runsXrayCore(kind: String?): Boolean =
-        kind == null || kind == VpnManager.KIND_XRAY || kind == VpnManager.KIND_SNISPOOF ||
+        kind == null || kind == VpnManager.KIND_XRAY ||
             kind == VpnManager.KIND_CROSS_CHAIN
 
     suspend fun realDelayOfActiveConnection(

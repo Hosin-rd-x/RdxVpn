@@ -738,7 +738,6 @@
     <string name="tor_bridges_ping">Ping</string>
     <string name="tor_bridges_unreachable">Unreachable</string>
     <string name="tor_bridges_empty">No bundled bridges for this transport.</string>
-    <string name="snispoof_add_title">Add SNI spoof (root)</string>
     <string name="foxy_edit_title">Edit Firefox server</string>
     <string name="foxy_label">Label (country / city)</string>
     <string name="foxy_add_title">Firefox Tunnel</string>
@@ -749,11 +748,6 @@
     <string name="foxy_import_started">Fetching the Firefox configs…</string>
     <string name="foxy_import_busy">The Firefox configs are already being fetched — please wait a moment</string>
     <string name="foxy_unavailable">Firefox tunnel is not available in this build</string>
-    <string name="snispoof_root_warn">⚠ Requires a ROOTED device. This injects raw packets (fake TLS ClientHello), which needs root — it will not work on an unrooted phone.</string>
-    <string name="snispoof_link">Underlying config (link or full JSON)</string>
-    <string name="snispoof_fake_sni">Fake SNI</string>
-    <string name="snispoof_clean_ip">Clean/edge IP (optional)</string>
-    <string name="snispoof_needs_root">SNI spoof needs a rooted device (root access was denied).</string>
     <string name="tor_advanced_group">Advanced (anti-censorship)</string>
     <string name="tor_fake_sni">Fake SNI</string>
     <string name="tor_fake_sni_sum">Make Tor's TLS imitate the hosts below (uTLS)</string>
@@ -1151,10 +1145,6 @@
     <string name="wg_obfuscate_enable">Obfuscate</string>
     <string name="wg_obfuscate_keep">Keep as is</string>
     <string name="wg_obfuscate_done">Obfuscation enabled on %1$d config(s)</string>
-    <string name="snispoof_pick_server">Server to wrap</string>
-    <string name="snispoof_pick_hint">Choose one of your servers</string>
-    <string name="snispoof_paste_instead">Paste a config instead</string>
-    <string name="snispoof_use_picker">Choose from my servers</string>
     <string name="action_share_qr">Share as QR</string>
     <string name="action_close">Close</string>
     <string name="copied">Copied</string>

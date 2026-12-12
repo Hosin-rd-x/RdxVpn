@@ -167,7 +167,8 @@ data class DeepLinkPreview(
                 return DeepLinkPreview(payload.name.takeIf { it.isNotBlank() }, sourceLabel(payload.source))
             }
             if (SniSpoofLink.isSniSpoofLink(text)) {
-                return DeepLinkPreview(SniSpoofLink.parse(text)?.first?.takeIf { it.isNotBlank() }, "SNI spoof")
+                // 3.8.27-beta.4: imported as the plain config it wraps.
+                return DeepLinkPreview(SniSpoofLink.parse(text)?.first?.takeIf { it.isNotBlank() }, "Config")
             }
             if (AetherLink.isAetherLink(text)) {
                 val parsed = runCatching { AetherLink.parse(text) }.getOrNull()
