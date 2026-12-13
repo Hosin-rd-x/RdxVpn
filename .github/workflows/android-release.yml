@@ -86,7 +86,7 @@ jobs:
             echo "keyPassword=$KEY_PW"; echo "keyAlias=$ALIAS"; } > keystore.properties
 
       - name: Unit tests (flags)
-        run: ./gradlew --warning-mode all :app:testReleaseUnitTest --tests 'dev.cluvex.zedsecure.ProfileCountryTest' --tests 'dev.cluvex.zedsecure.BetaLogicTest' --tests 'dev.cluvex.zedsecure.Beta2Test' --tests 'dev.cluvex.zedsecure.Beta3Test' --tests 'dev.cluvex.zedsecure.Beta4Test' --tests 'dev.cluvex.zedsecure.Beta4SniTest'
+        run: ./gradlew --warning-mode all :app:testReleaseUnitTest --tests 'dev.cluvex.zedsecure.ProfileCountryTest' --tests 'dev.cluvex.zedsecure.BetaLogicTest' --tests 'dev.cluvex.zedsecure.Beta2Test' --tests 'dev.cluvex.zedsecure.Beta3Test' --tests 'dev.cluvex.zedsecure.Beta4Test' --tests 'dev.cluvex.zedsecure.Beta4SniTest' --tests 'dev.cluvex.zedsecure.Beta5Test'
 
       - name: Build
         run: ./gradlew --warning-mode all :app:assembleRelease
