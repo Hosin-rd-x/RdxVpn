@@ -1870,4 +1870,16 @@
     <string name="country_iran">ایران</string>
     <string name="country_china">چین</string>
     <string name="country_russia">روسیه</string>
+    <string name="aether_m_nat64">کشور خروج گول</string>
+    <string name="aether_m_nat64_auto">خودکار</string>
+    <string name="aether_m_hs_via">دست‌دادن از راه</string>
+    <string name="aether_m_hs_via_off">خاموش (مستقیم)</string>
+    <string name="aether_m_hs_via_note">فقط دست‌دادن اول HTTP/3 از سرور RDX می‌رود؛ بعد ترافیک روی خط خودت می‌ماند. کشور خروج همان کشور سرور کمکی است.</string>
+    <string name="aether_m_hs_via_h3_only">فقط با HTTP/3 و IPv4 کار می‌کند؛ برای این تنظیم خاموش است.</string>
+    <string name="country_short_nl">هلند</string>
+    <string name="country_short_gb">انگلیس</string>
+    <string name="country_short_fi">فنلاند</string>
+    <string name="country_short_us">آمریکا</string>
+    <string name="country_short_se">سوئد</string>
+    <string name="country_short_tr">ترکیه</string>
 </resources>

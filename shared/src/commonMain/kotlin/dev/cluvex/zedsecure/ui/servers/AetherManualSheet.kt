@@ -38,6 +38,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import dev.cluvex.zedsecure.domain.config.AetherHandshakeVia
 import dev.cluvex.zedsecure.domain.config.AetherManualSettings
 import dev.cluvex.zedsecure.domain.config.AetherProfile
 import dev.cluvex.zedsecure.domain.config.AetherScanResult
@@ -326,6 +327,45 @@ fun AetherManualSheet(
                 onSelect = { settings = settings.copy(exitLoc = it) },
                 label = stringResource(Res.string.aether_m_exit_loc),
             )
+            // 3.8.27-beta.5 — gool exit country through NAT64 (core 2.5.0).
+            if (settings.protocol == AetherManualSettings.PROTOCOL_WG_OVER_MASQUE) {
+                PickerField(
+                    label = stringResource(Res.string.aether_m_nat64),
+                    options = keepCurrent(
+                        listOf("" to stringResource(Res.string.aether_m_nat64_auto)) +
+                            AetherHandshakeVia.NAT64_COUNTRIES.map { it to countryLabel(it) },
+                        settings.nat64,
+                    ),
+                    selected = settings.nat64,
+                    onSelect = { settings = settings.copy(nat64 = it) },
+                )
+            }
+            // 3.8.27-beta.5 — HTTP/3 handshake through an RDX helper, then
+            // the connection moves to the user's own line. Only shown where
+            // the core accepts it (HTTP/3 MASQUE family, not IPv6-only).
+            if (settings.handshakeViaApplies || settings.handshakeVia.isNotBlank()) {
+                PickerField(
+                    label = stringResource(Res.string.aether_m_hs_via),
+                    options = keepCurrent(
+                        listOf("" to stringResource(Res.string.aether_m_hs_via_off)) +
+                            AetherHandshakeVia.HELPERS.map {
+                                AetherHandshakeVia.placeholder(it) to "RDX ${countryLabel(it)}"
+                            },
+                        settings.handshakeVia,
+                    ),
+                    selected = settings.handshakeVia,
+                    onSelect = { settings = settings.copy(handshakeVia = it) },
+                    enabled = settings.handshakeViaApplies,
+                )
+                Text(
+                    stringResource(
+                        if (settings.handshakeViaApplies) Res.string.aether_m_hs_via_note
+                        else Res.string.aether_m_hs_via_h3_only,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             if (settings.isOverMasque) {
                 F(settings.masqueSni, Res.string.aether_m_masque_sni, "www.cloudflare.com") {
@@ -509,6 +549,18 @@ fun AetherManualSheet(
             }
         }
     }
+}
+
+/** Short Persian country names for the beta.5 pickers. */
+@Composable
+private fun countryLabel(code: String): String = when (code) {
+    "NL" -> stringResource(Res.string.country_short_nl)
+    "GB" -> stringResource(Res.string.country_short_gb)
+    "FI" -> stringResource(Res.string.country_short_fi)
+    "US" -> stringResource(Res.string.country_short_us)
+    "SE" -> stringResource(Res.string.country_short_se)
+    "TR" -> stringResource(Res.string.country_short_tr)
+    else -> code
 }
 
 /** Keeps a stored value selectable even when it is not a standard option. */

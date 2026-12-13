@@ -92,6 +92,12 @@ object AetherLink {
                     address = hostOf(peer)
                 }
             }
+            // 3.8.27-beta.5: via=rdx-se / via=rdx-tr asks for the HTTP/3
+            // handshake through an RDX helper (resolved at connect time;
+            // the service drops it when the profile runs HTTP/2 or IPv6).
+            params["via"]?.lowercase()?.removePrefix("rdx-")?.uppercase()
+                ?.takeIf { it in AetherHandshakeVia.HELPERS }
+                ?.let { add("--handshake-via"); add(AetherHandshakeVia.placeholder(it)) }
             add("--quick-reconnect")
             // 3.8.27-beta.4: psiphon=chain is ignored (the chained Psiphon
             // binary is no longer shipped); the link imports as plain Aether.

@@ -1,6 +1,6 @@
 # Aether notice
 
-RdxVpn can bundle the Aether engine (version 2.4.0, from
+RdxVpn can bundle the Aether engine (version 2.5.0, from
 CluvexStudio/Aether) as a prebuilt binary inside the app. The binary is
 fetched at build time by `tools/get-cores.sh` and is not committed to
 this repository.

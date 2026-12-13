@@ -170,6 +170,9 @@ class GeoAssetsRepository(private val context: Context) : GeoAssets {
 
         val FILES = listOf(GEOIP, GEOSITE)
 
-        val BUNDLED = listOf(GEOIP, GEOSITE, "geoip-only-cn-private.dat")
+        // 3.8.27-beta.5: "geoip-only-cn-private.dat" dropped: it is not shipped
+        // (seeding it failed with FileNotFoundException on every launch) and
+        // nothing references it.
+        val BUNDLED = listOf(GEOIP, GEOSITE)
     }
 }

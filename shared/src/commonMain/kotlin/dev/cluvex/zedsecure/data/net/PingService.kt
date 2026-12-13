@@ -257,10 +257,27 @@ object PingService {
     }
 
     private suspend fun probeActiveConnection(url: String): CoreProbe.DelayOutcome {
-        if (runsXrayCore(VpnManager.activeKind.value)) {
-            return runCatching { CoreProbe.measureDelayDetailed(url) }
+        val kind = VpnManager.activeKind.value
+        if (runsXrayCore(kind) || kind == null) {
+            val viaCore = runCatching { CoreProbe.measureDelayDetailed(url) }
                 .getOrElse { CoreProbe.DelayOutcome(-1L, it.message) }
+            // 3.8.27-beta.5: "core instance is nil" means Xray is simply not
+            // running (IKEv2/SSTP/... own the tunnel, or the kind was lost).
+            // That is never a traffic fault: fall back to a plain HTTP
+            // probe, which the system routes through whatever VPN is up.
+            if (viaCore.ok || !coreNotRunning(viaCore.error)) return viaCore
         }
+        return httpProbe(url)
+    }
+
+    /** True for the Xray core's "not started" errors, which say nothing about traffic. */
+    fun coreNotRunning(error: String?): Boolean {
+        val e = error?.lowercase() ?: return false
+        return "instance is nil" in e || "core not started" in e ||
+            "core is not running" in e || "not running" in e && "core" in e
+    }
+
+    private suspend fun httpProbe(url: String): CoreProbe.DelayOutcome {
         return runCatching {
             val timing = httpTimedTransfer(
                 url,
@@ -274,8 +291,10 @@ object PingService {
         }.getOrElse { CoreProbe.DelayOutcome(-1L, it.message ?: it.toString()) }
     }
 
+    /** Kinds that really run the Xray core. Null (unknown) is probed via the core
+     *  first, but falls back to plain HTTP when the core is not running. */
     fun runsXrayCore(kind: String?): Boolean =
-        kind == null || kind == VpnManager.KIND_XRAY ||
+        kind == VpnManager.KIND_XRAY ||
             kind == VpnManager.KIND_CROSS_CHAIN
 
     suspend fun realDelayOfActiveConnection(

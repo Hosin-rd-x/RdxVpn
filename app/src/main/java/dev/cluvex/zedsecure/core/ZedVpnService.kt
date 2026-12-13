@@ -860,7 +860,11 @@ class ZedVpnService : VpnService() {
                     } else {
                         args.getOrNull(i + 1).orEmpty().also { i++ }
                     }
-                    found += value
+                    // Aether 2.5.0: --protocol warp now means WireGuard.
+                    found += when (value.lowercase()) {
+                        "warp", "wireguard" -> "wg"
+                        else -> value
+                    }
                 }
             }
             i++
@@ -1075,8 +1079,16 @@ class ZedVpnService : VpnService() {
         val chained = profile.args.contains("--psiphon")
         val tunnelPort =
             if (chained) AetherBinary.SOCKS_PORT + 1 else AetherBinary.SOCKS_PORT
+        // 3.8.27-beta.5: --handshake-via is resolved against the FINAL
+        // args (after the h2/h3 flip and peer pinning): an rdx:XX
+        // placeholder becomes our helper, and the flag is dropped when
+        // the core would refuse it (HTTP/2, IPv6, --upstream, no HTTP/3
+        // MASQUE hop), so a monitor flip to H2 never crashes Aether.
+        val (viaArgs, viaNote) =
+            dev.cluvex.zedsecure.domain.config.AetherHandshakeVia.connectArgs(connectArgs)
+        viaNote?.let { LogBus.append("I/Aether: $it") }
         return AetherConnectArgs(
-            connectArgs + listOf(
+            viaArgs + listOf(
                 "--bind", "127.0.0.1:$tunnelPort",
             ) + if (chained && "--psiphon-bind" !in connectArgs) {
                 listOf("--psiphon-bind", "127.0.0.1:${AetherBinary.SOCKS_PORT}")
@@ -2404,7 +2416,11 @@ class ZedVpnService : VpnService() {
         val tunToClose = tun
         tun = null
         connected = false
-        VpnManager.onDisconnected(keepError = !userStop)
+        // 3.8.27-beta.5: a stale stop (IKEv2/SSTP/Foxy already took over)
+        // must not wipe the newer session's kind and status.
+        if (!VpnManager.onDisconnectedFor({ VpnManager.isZedServiceKind(it) }, keepError = !userStop)) {
+            Log.i(TAG, "stale stop ignored: ${VpnManager.activeKind.value} session owns the status")
+        }
         stopForeground(Service.STOP_FOREGROUND_REMOVE)
         // Belt and braces: stopForeground removes the foreground
         // notification, but a plain notify() update to the same id from

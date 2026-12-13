@@ -88,7 +88,7 @@ object SstpBridge {
                     SstpTraffic.reset()
                     VpnManager.onConnected(remark)
                 } else if (up && status.isBlank()) {
-                    VpnManager.onDisconnected()
+                    VpnManager.onDisconnectedFor({ it == VpnManager.KIND_SSTP })
                     return@launch
                 }
 

@@ -104,7 +104,11 @@ object AetherBinary {
         val binary = ensureInstalled(context).getOrThrow()
         workDir.mkdirs()
         val log = File(workDir, "aether.log")
-        val builder = ProcessBuilder(listOf(binary.absolutePath) + args)
+        // 3.8.27-beta.5: every start (connect, scan, probe) resolves an
+        // rdx:XX handshake placeholder or drops a --handshake-via the core
+        // would refuse; idempotent on already-resolved args.
+        val finalArgs = dev.cluvex.zedsecure.domain.config.AetherHandshakeVia.connectArgs(args).first
+        val builder = ProcessBuilder(listOf(binary.absolutePath) + finalArgs)
             .directory(workDir)
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.to(log))

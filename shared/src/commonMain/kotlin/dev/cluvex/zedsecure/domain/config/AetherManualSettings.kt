@@ -73,6 +73,14 @@ data class AetherManualSettings(
     val routeBlock: String = "",
     val routeDirect: String = "",
     val upstream: String = "",
+    /**
+     * 3.8.27-beta.5: HTTP/3 handshake helper. "" = off, "rdx:SE"/"rdx:TR"
+     * = RDX's own helper (resolved at connect time, see AetherHandshakeVia),
+     * or the user's own socks5:// / http:// proxy kept as written.
+     */
+    val handshakeVia: String = "",
+    /** 3.8.27-beta.5: gool NAT64 exit country (NL/GB/FI/US); "" = core auto. */
+    val nat64: String = "",
     /** True when [fromArgs] met flags it does not model (kept in [extraArgs]). */
     val hasUnknownArgs: Boolean = false,
     /** Service-owned flags dropped while parsing stored args; shown in the editor. */
@@ -80,6 +88,10 @@ data class AetherManualSettings(
 ) {
     val isTwoHop: Boolean get() = protocol == PROTOCOL_GOOL || protocol == PROTOCOL_MIM ||
         protocol == PROTOCOL_WG_OVER_MASQUE
+
+    /** Where --handshake-via can work: HTTP/3 MASQUE family, not IPv6-only, no upstream. */
+    val handshakeViaApplies: Boolean get() = isOverMasque &&
+        transport == TRANSPORT_H3 && ipVersion != IP_V6 && upstream.isBlank()
 
     val isOverMasque: Boolean get() = protocol == PROTOCOL_MASQUE || protocol == PROTOCOL_MIM ||
         protocol == PROTOCOL_WG_OVER_MASQUE
@@ -169,6 +181,16 @@ data class AetherManualSettings(
         settingValue(routeBlock)?.let { addAll(listOf("--route-block", it)) }
         settingValue(routeDirect)?.let { addAll(listOf("--route-direct", it)) }
         settingValue(upstream)?.let { addAll(listOf("--upstream", it)) }
+        // Handshake helper: HTTP/3 MASQUE family only (the core refuses
+        // it with --h2, IPv6-only or --upstream); the service drops it
+        // again at connect time if a flip makes it invalid.
+        if (handshakeViaApplies) {
+            settingValue(handshakeVia)?.let { addAll(listOf("--handshake-via", it)) }
+        }
+        // NAT64 exit country: modern gool (WireGuard over MASQUE) only.
+        if (protocol == PROTOCOL_WG_OVER_MASQUE) {
+            settingValue(nat64)?.let { addAll(listOf("--nat64", it)) }
+        }
         addAll(filterExtraArgs(splitExtraArgs(extraArgs)))
     }
 
@@ -205,6 +227,8 @@ data class AetherManualSettings(
         rejected("--route-block", routeBlock)
         rejected("--route-direct", routeDirect)
         rejected("--upstream", upstream)
+        if (handshakeVia.isNotBlank() && !handshakeViaApplies) add("--handshake-via")
+        if (nat64.isNotBlank() && protocol != PROTOCOL_WG_OVER_MASQUE) add("--nat64")
         if (!isOverMasque) {
             if (masqueSni.isNotBlank()) add("--masque-sni")
             if (fragment) add("--fragment")
@@ -509,6 +533,8 @@ data class AetherManualSettings(
             var routeBlock = ""
             var routeDirect = ""
             var upstream = ""
+            var handshakeVia = ""
+            var nat64 = ""
             // Fingerprint signature pieces, decided after the loop.
             // (Kept only as raw tokens; see consumedTls below.)
             val unknown = mutableListOf<String>()
@@ -552,7 +578,21 @@ data class AetherManualSettings(
                         i++ // bind / reconnect markers: the service re-adds them.
                     }
                     "--protocol" -> {
-                        takeValue()?.let { protocol = it }
+                        // Aether 2.5.0: "warp" (and "wireguard") mean WireGuard.
+                        takeValue()?.let {
+                            protocol = when (it.lowercase()) {
+                                "warp", "wireguard" -> PROTOCOL_WG
+                                else -> it
+                            }
+                        }
+                        i++
+                    }
+                    "--handshake-via" -> {
+                        takeValue()?.let { handshakeVia = it }
+                        i++
+                    }
+                    "--nat64" -> {
+                        takeValue()?.let { nat64 = it }
                         i++
                     }
                     "--masque" -> {
@@ -921,6 +961,8 @@ data class AetherManualSettings(
                 routeBlock = routeBlock,
                 routeDirect = routeDirect,
                 upstream = upstream,
+                handshakeVia = handshakeVia,
+                nat64 = nat64,
                 hasUnknownArgs = hadUnknown,
                 droppedFlags = dropped.distinct(),
             )

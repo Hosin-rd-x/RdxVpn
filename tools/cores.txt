@@ -7,4 +7,4 @@ snispoof     CluvexStudio/ZedSecure-Cores   snispoof-r3
 hev          CluvexStudio/ZedSecure-Cores   hev-r3
 openconnect  CluvexStudio/ZedSecure-Cores   openconnect-r2
 zeptun       Noisemux/zeptun                v1.1.3
-aether       CluvexStudio/Aether            v2.4.0
+aether       CluvexStudio/Aether            v2.5.0

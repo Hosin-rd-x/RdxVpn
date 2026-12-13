@@ -114,6 +114,9 @@ object Ikev2Controller {
             VpnManager.onError(context.getString(R.string.ikev2_vpn_manager_unavailable)); return
         }
         activeRemark = remark
+        // 3.8.27-beta.5: claim the kind before the platform starts, so the
+        // previous engine's late stop sees an IKEv2 session and leaves it.
+        VpnManager.setActiveKind(VpnManager.KIND_IKEV2)
         note("starting provisioned session for $remark")
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -240,7 +243,7 @@ object Ikev2Controller {
             }
             forgetProvisionedProfile(context)
         }
-        VpnManager.onDisconnected()
+        VpnManager.onDisconnectedFor({ it == VpnManager.KIND_IKEV2 })
     }
 
     fun forgetProvisionedProfile(context: Context) {
@@ -255,7 +258,10 @@ object Ikev2Controller {
         when {
             reason != null -> fail(context, reason, null)
             state == VpnProfileState.STATE_CONNECTED -> VpnManager.onConnected(remark).also { startMetrics() }
-            state == VpnProfileState.STATE_DISCONNECTED -> { activeRemark = null; VpnManager.onDisconnected() }
+            state == VpnProfileState.STATE_DISCONNECTED -> {
+                activeRemark = null
+                VpnManager.onDisconnectedFor({ it == VpnManager.KIND_IKEV2 })
+            }
         }
     }
 
@@ -265,11 +271,14 @@ object Ikev2Controller {
         val up = state == VpnProfileState.STATE_CONNECTED || state == VpnProfileState.STATE_CONNECTING
         if (up && activeRemark == null) {
             activeRemark = context.getString(R.string.ikev2_adopted_session)
+            // An adopted session (app reopened while IKEv2 is up) needs its
+            // kind too, or the health probe would treat it as Xray.
+            VpnManager.setActiveKind(VpnManager.KIND_IKEV2)
             if (state == VpnProfileState.STATE_CONNECTED) VpnManager.onConnected(activeRemark).also { startMetrics() }
             else VpnManager.onStarting(activeRemark!!)
         } else if (!up && activeRemark != null) {
             activeRemark = null
-            VpnManager.onDisconnected()
+            VpnManager.onDisconnectedFor({ it == VpnManager.KIND_IKEV2 })
         }
         return up
     }

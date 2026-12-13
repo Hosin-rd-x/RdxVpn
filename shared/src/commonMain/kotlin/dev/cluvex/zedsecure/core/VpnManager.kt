@@ -42,6 +42,31 @@ object VpnManager {
         _activeKind.value = kind
     }
 
+    /**
+     * 3.8.27-beta.5: kinds whose session is NOT run by ZedVpnService —
+     * IKEv2 (Android's built-in provisioned VPN), SSTP (its own service)
+     * and Foxy (its own service). A late stop of the previous
+     * ZedVpnService session must never clear these: that reset the kind
+     * to null under a live IKEv2 session, and the health probe then asked
+     * the stopped Xray core ("core instance is nil").
+     */
+    val EXTERNAL_KINDS: Set<String> = setOf(KIND_IKEV2, KIND_SSTP, KIND_FOXY)
+
+    fun isZedServiceKind(kind: String?): Boolean = kind == null || kind !in EXTERNAL_KINDS
+
+    /**
+     * Clears the session only when the stopping engine owns the current
+     * kind ([owns] is asked with the live kind; a null kind always
+     * clears). Returns false for a stale stop, which leaves the newer
+     * session's kind and status untouched.
+     */
+    fun onDisconnectedFor(owns: (String) -> Boolean, keepError: Boolean = false): Boolean {
+        val kind = _activeKind.value
+        if (kind != null && !owns(kind)) return false
+        onDisconnected(keepError)
+        return true
+    }
+
     const val EXTRA_COMMAND = "zed.command"
     const val EXTRA_CONFIG = "zed.config"
 

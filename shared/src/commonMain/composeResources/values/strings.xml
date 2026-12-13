@@ -1877,4 +1877,16 @@
     <string name="country_iran">Iran</string>
     <string name="country_china">China</string>
     <string name="country_russia">Russia</string>
+    <string name="aether_m_nat64">gool exit country</string>
+    <string name="aether_m_nat64_auto">Auto</string>
+    <string name="aether_m_hs_via">Handshake via</string>
+    <string name="aether_m_hs_via_off">Off (direct)</string>
+    <string name="aether_m_hs_via_note">Only the HTTP/3 handshake goes through the RDX server; traffic then stays on your own line. Exit follows the helper country.</string>
+    <string name="aether_m_hs_via_h3_only">Works only with HTTP/3 and IPv4 — off for this setting.</string>
+    <string name="country_short_nl">Netherlands</string>
+    <string name="country_short_gb">UK</string>
+    <string name="country_short_fi">Finland</string>
+    <string name="country_short_us">USA</string>
+    <string name="country_short_se">Sweden</string>
+    <string name="country_short_tr">Turkey</string>
 </resources>
