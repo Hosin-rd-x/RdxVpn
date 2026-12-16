@@ -4,6 +4,7 @@ import dev.cluvex.zedsecure.platform.AppInfo
 import dev.cluvex.zedsecure.platform.httpGetViaSocks
 import dev.cluvex.zedsecure.platform.httpJson
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -28,14 +29,31 @@ object GitHubReleases {
 
     const val LATEST_URL = "$PROJECT_URL/releases/latest"
 
-    const val LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val RELEASES_API = "https://api.github.com/repos/$REPO/releases"
+    const val LATEST_API = "$RELEASES_API/latest"
+
+    fun apiFor(version: String): String = if (AppInfo.isBeta(version)) RELEASES_API else LATEST_API
 }
 
 data class UpdateInfo(
     val versionName: String,
     val releaseNotes: String,
     val downloadUrl: String? = null,
-)
+    val versionCode: Int? = null,
+    val sha256: String? = null,
+    val isApk: Boolean = false,
+) {
+    fun isNewerThan(installedName: String, installedCode: Int?): Boolean {
+        val order = UpdateChecker.compareVersions(versionName, installedName)
+        if (versionCode == null || installedCode == null) return order > 0
+        return order >= 0 && versionCode > installedCode
+    }
+
+    val reminderKey: String get() = versionCode?.let { "$versionName#$it" } ?: versionName
+
+    fun snoozed(key: String, dismissedAt: Long, now: Long): Boolean =
+        key == reminderKey && dismissedAt > 0 && now - dismissedAt in 0L until NudgePolicy.UPDATE_CHECK_INTERVAL_MS
+}
 
 object UpdateChecker {
     private const val BROWSER_UA =
@@ -53,15 +71,16 @@ object UpdateChecker {
         abis: List<String>,
         socksPort: Int?,
         lang: String,
+        installedCode: Int? = null,
     ): UpdateInfo? = when (distribution) {
         Distribution.PlayStore -> fetchFromPlay(socksPort, lang)
-        Distribution.GitHub -> fetchFromGitHub(abis, socksPort)
+        Distribution.GitHub -> fetchFromGitHub(abis, socksPort, installedCode)
     }
 
-    private suspend fun fetchFromGitHub(abis: List<String>, socksPort: Int?): UpdateInfo? = runCatching {
+    private suspend fun fetchFromGitHub(abis: List<String>, socksPort: Int?, installedCode: Int?): UpdateInfo? = runCatching {
         val response = httpJson(
             method = "GET",
-            url = GitHubReleases.LATEST_API,
+            url = GitHubReleases.apiFor(AppInfo.versionName),
             headers = mapOf(
                 "Accept" to "application/vnd.github+json",
                 "User-Agent" to AppInfo.userAgent,
@@ -73,30 +92,68 @@ object UpdateChecker {
             socksPort = socksPort,
         )
         if (response.code !in 200..299) return@runCatching null
-        parseGitHubRelease(response.body, abis)
+        selectGitHubRelease(response.body, abis, AppInfo.versionName, installedCode)
     }.getOrNull()
 
     private val releaseJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    private val releaseTag = Regex("""[vV]?(\d+(?:\.\d+)+(?:-beta\.\d+)?)""")
+    private val codeMarker = Regex("""<!--\s*rdx-version-code:\s*(\d+)\s*-->""")
+    private val digest = Regex("""sha256:([0-9a-fA-F]{64})""")
+
+    private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    private fun JsonObject.flag(key: String) = (this[key] as? JsonPrimitive)?.booleanOrNull == true
+
+    fun selectGitHubRelease(
+        body: String,
+        abis: List<String>,
+        installedName: String,
+        installedCode: Int?,
+    ): UpdateInfo? {
+        val root = releaseJson.parseToJsonElement(body)
+        if (!AppInfo.isBeta(installedName)) {
+            val latest = root as? JsonObject ?: return null
+            return parseRelease(latest, abis)?.takeUnless { AppInfo.isBeta(it.versionName) }
+        }
+        // The releases feed can include drafts, other channels, and builds for other devices.
+        val releases = root as? JsonArray ?: return null
+        val candidates = releases.filterIsInstance<JsonObject>().mapNotNull { parseRelease(it, abis) }
+            .filter { abis.isEmpty() || it.isApk }
+        // Return a current/older build when up to date, not a network failure.
+        val updates = candidates.filter { it.isNewerThan(installedName, installedCode) }
+        return updates.ifEmpty { candidates }.maxWithOrNull { a, b ->
+            val order = compareVersions(a.versionName, b.versionName)
+            if (order != 0) order else compareValues(a.versionCode, b.versionCode)
+        }
+    }
+
     fun parseGitHubRelease(body: String, abis: List<String>): UpdateInfo? {
         val root = releaseJson.parseToJsonElement(body) as? JsonObject ?: return null
-        fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        val tag = root.text("tag_name") ?: return null
-        val version = Regex("""\d+(?:\.\d+)+""").find(tag)?.value ?: return null
-        val assets = (root["assets"] as? JsonArray).orEmpty().mapNotNull { element ->
-            val asset = element as? JsonObject ?: return@mapNotNull null
-            val name = asset.text("name") ?: return@mapNotNull null
-            val url = asset.text("browser_download_url") ?: return@mapNotNull null
-            name to url
-        }.toMap()
-        val apk = if (abis.isEmpty()) null else {
-            (abis.map { "RdxVpn-$version-$it.apk" } + "RdxVpn-$version-universal.apk")
-                .firstNotNullOfOrNull { assets[it] }
+        return parseRelease(root, abis)
+    }
+
+    private fun parseRelease(root: JsonObject, abis: List<String>): UpdateInfo? {
+        if (root.flag("draft")) return null
+        val version = releaseTag.matchEntire(root.text("tag_name") ?: return null)?.groupValues?.get(1) ?: return null
+        if (root.flag("prerelease") && !AppInfo.isBeta(version)) return null
+        val notes = root.text("body").orEmpty()
+        val code = codeMarker.find(notes)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+        val assets = (root["assets"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        // Our universal APK contains only ARM libraries, never x86.
+        val arm = abis.filter { it == "arm64-v8a" || it == "armeabi-v7a" }
+        val compatible = if (arm.isEmpty()) abis else abis + "universal"
+        val apk = compatible.firstNotNullOfOrNull { abi ->
+            assets.firstOrNull {
+                it.text("name") == "RdxVpn-$version-$abi.apk" && !it.text("browser_download_url").isNullOrBlank()
+            }
         }
         return UpdateInfo(
             versionName = version,
-            releaseNotes = releaseNotesFrom(root.text("body").orEmpty()),
-            downloadUrl = apk ?: root.text("html_url") ?: GitHubReleases.LATEST_URL,
+            releaseNotes = releaseNotesFrom(notes),
+            downloadUrl = apk?.text("browser_download_url") ?: root.text("html_url") ?: GitHubReleases.LATEST_URL,
+            versionCode = code,
+            sha256 = digest.matchEntire(apk?.text("digest").orEmpty())?.groupValues?.get(1)?.lowercase(),
+            isApk = apk != null,
         )
     }
 

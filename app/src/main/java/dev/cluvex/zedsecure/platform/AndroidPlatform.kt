@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.platform
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -12,8 +13,11 @@ import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.core.graphics.drawable.toBitmap
 import android.graphics.Bitmap
+import dev.cluvex.zedsecure.BuildConfig
+import dev.cluvex.zedsecure.update.BetaInstaller
 import dev.cluvex.zedsecure.core.platform.ZsxSharing
 import dev.cluvex.zedsecure.data.assets.GeoAssets
+import dev.cluvex.zedsecure.data.update.UpdateInfo
 import dev.cluvex.zedsecure.data.update.Distribution
 import dev.cluvex.zedsecure.data.update.GitHubReleases
 import dev.cluvex.zedsecure.data.update.PlayStore
@@ -30,7 +34,7 @@ import java.io.ByteArrayOutputStream
 private const val LOG_CODE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"
 
 class AndroidPlatform(
-    private val context: Context,
+    private val context: Activity,
     private val filePicker: suspend () -> FilePick?,
     private val qrScanner: ((String?) -> Unit) -> Unit = { it(null) },
 
@@ -310,6 +314,17 @@ class AndroidPlatform(
 
     override val distribution: Distribution by lazy {
         if (signingCertSha256() == PlayStore.SIGNING_CERT_SHA256) Distribution.PlayStore else Distribution.GitHub
+    }
+
+    override val installedVersionCode: Int get() = BuildConfig.VERSION_CODE
+
+    override fun startUpdate(info: UpdateInfo) {
+        val url = info.downloadUrl
+        if (distribution == Distribution.GitHub && info.isApk && url != null) {
+            BetaInstaller.start(context, url, info.versionName, info.versionCode, info.sha256)
+        } else {
+            super<Platform>.startUpdate(info)
+        }
     }
 
     override val deviceAbis: List<String> get() = android.os.Build.SUPPORTED_ABIS.toList()

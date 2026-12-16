@@ -1,93 +1,82 @@
 <p align="center">
-  <img src="docs/assets/icon.jpg" width="104" alt="Rdx VPN">
+  <img src="docs/assets/rdx-banner.svg" width="100%" alt="RDX VPN™">
 </p>
 
-<h1 align="center">Rdx VPN</h1>
-
-<p align="center">Every way through, in one app — the Android build of ZedSecure.</p>
-
-<p align="center">
-  <a href="https://github.com/Hosin-rd-x/RdxVpn/releases/latest"><img src="https://img.shields.io/github/v/release/Hosin-rd-x/RdxVpn?style=flat-square&color=C7F24E&labelColor=15170B&label=release" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Android-APK%20%C2%B7%204%20ABIs-C7F24E?style=flat-square&labelColor=15170B" alt="Android">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-C7F24E?style=flat-square&labelColor=15170B" alt="AGPL-3.0"></a>
+<p align="center" dir="rtl">
+  <strong>فارسی</strong> · <a href="README.en.md">English</a> ·
+  <a href="https://github.com/Hosin-rd-x/RdxVpn/releases/latest">دانلود نسخهٔ پایدار</a> ·
+  <a href="https://github.com/Hosin-rd-x/RdxVpn/releases">همهٔ نسخه‌ها و بتا</a>
 </p>
 
-<p align="center"><b>English</b> · <a href="README.fa.md">فارسی</a></p>
+<div dir="rtl">
 
-## What is Rdx VPN?
+# راهنمای RDX VPN™ برای اندروید
 
-Rdx VPN is an Android VPN and proxy client built on
-[ZedSecure](https://github.com/CluvexStudio/ZedSecure) (ZedSource) by CluvexStudio, and it ships with
-more than one engine. When one route is blocked, the next one is already installed: Xray and sing-box for the
-usual protocols, DNS tunnels for networks that let
-little more than DNS through, and WireGuard, AmneziaWG, OpenConnect and IKEv2 for servers you
-already run. Engines can be chained through each other, and one tap tests every server and moves
-the connection to the fastest one.
+با این برنامه می‌توانید اشتراک‌ها و کانفیگ‌هایتان را یک‌جا نگه دارید، سرعت سرورها را مقایسه کنید و مشخص کنید کدام برنامه‌ها از تونل استفاده کنند. رابط کاربری فارسی و انگلیسی است و تم روشن و تیره دارد.
 
-<p align="center">
-  <img src="docs/assets/showcase.png" width="100%" alt="Rdx VPN: home, servers and settings">
-</p>
+## نصب و اولین اتصال
 
-## Engines
+۱. برای استفادهٔ روزمره، **نسخهٔ پایدار** را از لینک بالا باز کنید. برای آزمایش بتا، نسخه‌ای را انتخاب کنید که برچسب `Pre-release` دارد و نامش شامل `beta` است.
 
-| Engine | Carries |
-|---|---|
-| Xray | VLESS with Reality, Vision and XHTTP, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, AmneziaWG |
-| sing-box | TUIC, Naive, AnyTLS, ShadowTLS, OpenVPN `.ovpn` files, and plain sing-box JSON |
-| DNS tunnels | DNSTT, VayDNS and MasterDNS, over UDP, TCP, DoT or DoH |
-| OpenConnect | Cisco AnyConnect and compatible gateways |
-| IKEv2 | the IPsec client built into Android |
-| SSH | on its own, or through any of the above |
+۲. در بخش `Assets` روی فایل `APK` بزنید، نه فایل سورس. بتا فقط برای گوشی‌های اندرویدی با معماری `arm64-v8a` است. حداقل نسخهٔ اندروید ۷ است.
 
-Android has all of them. Linux, Windows and macOS carry Xray, sing-box, the DNS tunnels and SSH.
+۳. برنامه را نصب کنید. در بخش سرورها، لینک اشتراک را اضافه کنید، کد QR را بخوانید یا یکی از گروه‌های آماده را انتخاب کنید. روی سرور دلخواه بزنید، اتصال را شروع کنید و اولین بار درخواست VPN اندروید را تأیید کنید.
 
-## Features
+## راه‌های اتصال
 
-- Imports share links, subscriptions, Xray and sing-box JSON, `.ovpn`, Amnezia `vpn://` and QR codes
-- Auto-select keeps the tunnel on the fastest server and fails over on its own
-- Chains, for example SSH through Xray or through sing-box
-- Per-app routing, a geoip/geosite rule editor, and SNI spoofing on rooted devices
-- Vault: share a config as a `.zsx` file that connects without showing it, with an optional password and expiry date
-- Speed test, MTU finder, DNS resolver scanner and a live log
-- Material 3 Expressive, light and dark, in English and Persian
+- **گروه‌های آماده:** کانفیگ‌های کلادفلر در `RDX - CF`، سرورهای `RDX - SERVER` و فهرست `SSTP` در دسترس‌اند.
+- **فاکسی (Foxy):** رله‌های فایرفاکس بخش جداگانه‌ای دارند. برای انتخاب موقعیت، پرچم کنار نام سرور را ببینید.
+- **اتِر (Aether):** با حالت خودکار شروع کنید یا تنظیمات مسیر را دستی تغییر دهید.
+- **سایفون (Psiphon):** به‌صورت مستقل در دسترس است.
+- **کانفیگ شخصی:** لینک اشتراک‌گذاری، فایل‌های JSON برای Xray و sing-box، فایل OpenVPN با پسوند `.ovpn` و لینک‌های `vpn://` را وارد کنید. از گزینه‌های دیگر می‌توان به WireGuard،‏ AmneziaWG،‏ SSH،‏ OpenConnect،‏ IKEv2 و تونل‌های DNS اشاره کرد.
 
-## Download
+برای جابه‌جایی بین سرورهای یک گروه، **انتخاب خودکار** را روشن کنید. برای بررسی اتصال هم می‌توانید از تست سرعت، ابزار پیدا کردن MTU و گزارش زنده استفاده کنید.
 
-**Android:** the APK for your device from
-[Releases](https://github.com/Hosin-rd-x/RdxVpn/releases/latest) — `arm64-v8a` for almost every
-phone, `armeabi-v7a` for older ones; each release also carries the ABIs it is built for.
+## اگر از بتای قبلی می‌آیید
 
-Google Play, the desktop installers and the other platforms come from the upstream
-[ZedSecure](https://github.com/CluvexStudio/ZedSecure) project.
+پیش از به‌روزرسانی از کانفیگ‌هایتان نسخهٔ پشتیبان بگیرید. اگر قبلاً سایفون را به انتهای مسیر Aether اضافه کرده بودید، حالا **Aether را بدون آن مرحله** اجرا کنید یا **سایفون مستقل** را انتخاب کنید. گزینهٔ جعل SNI با دسترسی روت حذف شده است. نسخهٔ اندروید Tor ندارد.
 
-## Building
+## ساخت بتا و مسیر انتشار
 
-```sh
-./tools/fetch-cores.sh           # every engine at its pinned commit
-./tools/build-zedcore.sh         # the Android core; needs Go 1.26.3 and NDK 28 or newer
-./gradlew :app:assembleRelease   # one APK per ABI
-```
+برای ساخت بتا فقط از [GitHub Actions](https://github.com/Hosin-rd-x/RdxVpn/actions) و معماری `arm64-v8a` استفاده کنید. اگر دسترسی اجرای گردش کار را دارید، [android-release](.github/workflows/android-release.yml) را باز کنید، `Run workflow` را بزنید و شاخهٔ `beta` را انتخاب کنید. برای تست بدون انتشار، `publish_release` را روی `false` بگذارید. پس از اجرای موفق، خروجی `arm64-v8a` را از بخش `Artifacts` همان اجرا بگیرید.
 
-The engines we patched are published as forks; [`tools/core-sources.txt`](tools/core-sources.txt)
-lists each one with the exact commit a release is built from. Pushing a `v*` tag builds every Android
-ABI in CI and attaches the APKs to the release.
+- `feature/*` برای هر تغییر جداگانه است. تغییرها ابتدا در `develop` کنار هم آزمایش می‌شوند.
+- `beta` برای آزمایش پیش از انتشار است. بتا جای نسخهٔ پایدار را در `Latest` نمی‌گیرد.
+- `main` برای انتشار پایدار است. تغییرهای تأییدشده با ادغام وارد آن می‌شوند؛ تاریخچهٔ پایدار بازنویسی نمی‌شود و تگ‌های منتشرشده جابه‌جا نمی‌شوند.
 
-## Credits
+## سپاسگزاری
 
-Rdx VPN is a fork of [ZedSecure (ZedSource)](https://github.com/CluvexStudio/ZedSecure) by
-CluvexStudio, reused here under AGPL-3.0. The design, most of the code and the engines listed below
-come from that project — thanks to its authors.
+⁦RDX VPN™⁩ فورکی از [ZedSecure (ZedSource)](https://github.com/CluvexStudio/ZedSecure) ساختهٔ
+CluvexStudio است که با لایسنس AGPL-3.0 اینجا استفاده شده؛ طراحی، بیشترِ کد و هسته‌های پایین از همان
+پروژه می‌آیند — سپاس از نویسندگانش.
 
-The DNSTT and VayDNS modes of the DNS tunnel are built with the
-[VayDNS](https://github.com/net2share/vaydns) library, a fork of [dnstt](https://www.bamsoftware.com/software/dnstt/). The MasterDNS mode is a separate engine, credited below.
+حالت‌های DNSTT و VayDNS تونل DNS با کتابخانهٔ [VayDNS](https://github.com/net2share/vaydns)
+ساخته شده‌اند که فورکی از [dnstt](https://www.bamsoftware.com/software/dnstt/) است. حالت MasterDNS
+موتور جداگانه‌ای است که پایین‌تر از آن نام برده شده.
 
-The main ideas of the tunnel come from [SlipNet](https://github.com/anonvector/SlipNet) by anonvector: DNS over plain TCP (VayDNS does not have this by itself), the fan-out and round-robin resolver modes with spread count, the DNS pool that picks the fastest resolvers on each connect, the global resolver override and prevent-DNS-fallback settings, and the design and text of the DNS and SSH settings.
+ایده‌های اصلی این تونل از [SlipNet](https://github.com/anonvector/SlipNet) ساختهٔ anonvector
+آمده است: DNS روی TCP ساده (که VayDNS به‌تنهایی ندارد)، حالت‌های رزالور fan-out و round-robin
+همراه با تعداد پخش، استخر DNS که در هر اتصال سریع‌ترین رزالورها را انتخاب می‌کند، تنظیمات
+override سراسری رزالور و جلوگیری از بازگشت به DNS پیش‌فرض، و طراحی و متن تنظیمات DNS و SSH.
 
-Versions before 3.0.9 used SlipNet's own engine, including its TCP transport, inside the core. Since 3.0.9, the engine is `zeddns`, written for this app. It has the same features, but with its own code.
+نسخه‌های پیش از 3.0.9 موتور خود SlipNet، از جمله لایهٔ انتقال TCP آن، را داخل هسته داشتند. از
+نسخهٔ 3.0.9 موتور `zeddns` است که برای همین اپ نوشته شده؛ همان قابلیت‌ها را دارد، اما با کد
+خودش.
 
-Rdx VPN stands on [Xray-core](https://github.com/XTLS/Xray-core), [sing-box](https://github.com/SagerNet/sing-box), [MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN), [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go), [OpenConnect](https://www.infradead.org/openconnect/), [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), and [zeptun](https://github.com/Noisemux/zeptun). Their licences are in [NOTICE](NOTICE).
+⁦RDX VPN™⁩ همچنین روی
+[Xray-core](https://github.com/XTLS/Xray-core)، [sing-box](https://github.com/SagerNet/sing-box)،
+[MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN)،
+[AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go)،
+[OpenConnect](https://www.infradead.org/openconnect/)،
+[hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) و
+[zeptun](https://github.com/Noisemux/zeptun) بنا شده است. لایسنس هر کدام در
+[NOTICE](NOTICE) آمده است.
 
-## License
+## مجوز
 
-[AGPL-3.0](LICENSE). The core also links sing-box, Psiphon and sing-openvpn, which are GPL-3.0;
-section 13 of GPL-3.0 allows combining them with AGPL-3.0 code, and each keeps its own licence.
+[AGPL-3.0](LICENSE). هستهٔ برنامه sing-box و سایفون و sing-openvpn را هم لینک می‌کند که GPL-3.0
+هستند؛ بند ۱۳ لایسنس GPL-3.0 ترکیب آن‌ها با کد AGPL-3.0 را اجازه می‌دهد و هر بخش لایسنس خودش را نگه می‌دارد.
+
+[حقوق مؤلف](COPYRIGHT) · [اطلاعیهٔ Aether](AETHER-NOTICE.md) · [مجوز Open-SSTP-Client](third_party_Open-SSTP-Client-LICENSE.txt)
+
+</div>

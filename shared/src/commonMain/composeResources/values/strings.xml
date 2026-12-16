@@ -251,7 +251,7 @@
     <string name="notif_channel_name">Connection status</string>
     <string name="notif_channel_desc">Shows the live tunnel, speeds and duration while connected</string>
     <string name="fcm_channel_name">RDX announcements</string>
-    <string name="fcm_channel_desc">Announcements from RDX VPN, such as a new version</string>
+    <string name="fcm_channel_desc">Announcements from RDX VPN™, such as a new version</string>
     <string name="notif_speeds">↓ %1$s   ↑ %2$s</string>
     <string name="notif_totals">Session: %1$s down · %2$s up</string>
     <string name="notif_connected_to">Connected to %1$s</string>
@@ -944,7 +944,7 @@
     <string name="personalize_upload_tile_sub">Colours the rectangle behind them</string>
     <string name="subs_ua_preset">User-Agent</string>
     <string name="subs_ua_v2rayng">v2rayNG (recommended)</string>
-    <string name="subs_ua_zedsecure">RDX VPN</string>
+    <string name="subs_ua_zedsecure">RDX VPN™</string>
     <string name="subs_ua_custom">Custom</string>
     <string name="subs_ua_hint">Many providers only send their JSON custom configs to the v2rayNG User-Agent, and send plain links to anything else.</string>
     <string name="subs_edit">Edit subscription</string>

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-labelledby="title desc">
+  <title id="title">RDX VPN™</title>
+  <desc id="desc">Lime and ivory lettering with a shield and orbital paths on a dark background.</desc>
+  <defs>
+    <radialGradient id="glow" cx="82%" cy="50%" r="68%">
+      <stop stop-color="#26371F"/><stop offset="1" stop-color="#0C100F"/>
+    </radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1" fill="#C7F24E" opacity=".15"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1200" height="300" rx="30"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="300" fill="url(#glow)"/>
+    <rect x="780" width="420" height="300" fill="url(#grid)"/>
+    <g transform="translate(986 150)" stroke="#C7F24E" fill="none">
+      <g opacity=".26">
+        <circle r="113"/><circle r="135" stroke-dasharray="2 8"/><circle r="182"/>
+        <ellipse rx="252" ry="76" transform="rotate(-29)"/>
+        <ellipse rx="252" ry="76" transform="rotate(29)"/>
+      </g>
+      <circle cx="113" r="6" fill="#C7F24E"/><circle cx="-135" r="4" fill="#C7F24E"/>
+      <path d="M0-86 75-57V-8Q75 49 0 92Q-75 49-75-8V-57Z" fill="#C7F24E"/>
+      <path d="M-40-2-10 28 42-28" stroke="#111911" stroke-width="18"/>
+    </g>
+    <!-- Outlined wordmark avoids font dependencies on mobile. -->
+    <g transform="translate(82 94)" fill="#C7F24E" fill-rule="evenodd">
+      <path d="M0 112V0H59Q99 0 99 38Q99 63 76 72L104 112H68L45 77H30V112ZM30 25V53H55Q69 53 69 39T55 25Z"/>
+      <path d="M116 0H162Q222 0 222 56T162 112H116ZM146 26V86H161Q191 86 191 56T161 26Z"/>
+      <path d="M224 0H260L282 33 304 0H339L301 54 342 112H305L281 77 257 112H222L263 55Z"/>
+      <g fill="#F5F8EC">
+        <path d="M381 0H414L439 76 465 0H497L455 112H422Z"/>
+        <path d="M509 112V0H564Q607 0 607 40T564 81H539V112ZM539 25V56H561Q577 56 577 40T561 25Z"/>
+        <path d="M622 112V0H650L696 61V0H725V112H699L651 49V112Z"/>
+        <path d="M738 0H764V6H754V28H748V6H738ZM768 28V0H775L783 12 791 0H798V28H792V10L783 23 774 10V28Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

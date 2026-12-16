@@ -80,19 +80,20 @@ fun NudgeHost(
             platform.deviceAbis,
             socks,
             settings.language.tag ?: "en",
+            platform.installedVersionCode,
         ) ?: return@LaunchedEffect
-        if (UpdateChecker.compareVersions(info.versionName, AppInfo.versionName) <= 0) {
+        if (!info.isNewerThan(AppInfo.versionName, platform.installedVersionCode)) {
             if (settings.pendingUpdateVersion.isNotBlank()) {
                 onUpdateSettings { it.copy(pendingUpdateVersion = "") }
             }
             return@LaunchedEffect
         }
-        // "Later" silences this version's dialog for good; the settings row keeps the flag.
-        if (info.versionName == settings.dismissedUpdateVersion) return@LaunchedEffect
         if (settings.pendingUpdateVersion != info.versionName) {
             onUpdateSettings { it.copy(pendingUpdateVersion = info.versionName) }
         }
-        pendingUpdate = info
+        if (!info.snoozed(settings.dismissedUpdateVersion, settings.dismissedUpdateAtMs, now)) {
+            pendingUpdate = info
+        }
     }
 
     LaunchedEffect(settings.successfulConnections, settings.ratePromptLastShownMs) {
@@ -113,7 +114,7 @@ fun NudgeHost(
                 pendingUpdate = null
                 onUpdateSettings {
                     it.copy(
-                        dismissedUpdateVersion = update.versionName,
+                        dismissedUpdateVersion = update.reminderKey,
                         dismissedUpdateAtMs = currentTimeMillis(),
                     )
                 }
@@ -157,11 +158,15 @@ fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit) {
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    VersionPill(AppInfo.versionName, MaterialTheme.colorScheme.surfaceVariant)
+                    val showCodes = info.versionName == AppInfo.versionName && info.versionCode != null &&
+                        platform.installedVersionCode != null
+                    val current = if (showCodes) "#${platform.installedVersionCode}" else AppInfo.versionName
+                    val target = if (showCodes) "#${info.versionCode}" else info.versionName
+                    VersionPill(current, MaterialTheme.colorScheme.surfaceVariant)
                     Spacer(Modifier.width(8.dp))
                     Text("→", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.width(8.dp))
-                    VersionPill(info.versionName, MaterialTheme.colorScheme.primaryContainer)
+                    VersionPill(target, MaterialTheme.colorScheme.primaryContainer)
                 }
                 if (info.releaseNotes.isNotBlank()) {
                     Spacer(Modifier.padding(top = 12.dp))
@@ -179,11 +184,7 @@ fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = {
-                val url = info.downloadUrl
-                if (url != null) platform.openUri(url) else platform.openStorePage()
-                onDismiss()
-            }) {
+            Button(onClick = { platform.startUpdate(info) }) {
                 Text(stringResource(Res.string.update_action_update))
             }
         },
@@ -262,10 +263,11 @@ fun ManualUpdateCheckHost(
             platform.deviceAbis,
             socks,
             settings.language.tag ?: "en",
+            platform.installedVersionCode,
         )
         when {
             info == null -> platform.toast(failed)
-            UpdateChecker.compareVersions(info.versionName, AppInfo.versionName) > 0 -> {
+            info.isNewerThan(AppInfo.versionName, platform.installedVersionCode) -> {
                 onUpdateAvailable(info.versionName)
                 found = info
             }

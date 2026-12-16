@@ -4,26 +4,30 @@ on:
   workflow_dispatch:
     inputs:
       signing_key:
-        description: "play = the key Google Play already knows; upload = the CA key"
+        description: "compatible = previous selection, always require the stable signer"
         type: choice
-        default: play
-        options: [play, upload]
+        default: compatible
+        options: [play, upload, compatible]
       publish_release:
         description: "Create the GitHub release (false = artifact only, for testing before publish)"
         type: choice
-        default: 'true'
+        default: 'false'
         options: ['true', 'false']
   workflow_call:
     inputs:
       signing_key:
         type: string
-        default: play
+        default: compatible
       publish_release:
         type: string
-        default: 'true'
+        default: 'false'
 
 permissions:
   contents: write
+
+concurrency:
+  group: rdx-android-beta-publish
+  cancel-in-progress: false
 
 jobs:
   apk:
@@ -35,9 +39,13 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Read the version
+      - name: Validate beta identity
         id: v
-        run: echo "name=$(grep '^zedsecure.versionName=' gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+        run: |
+          python3 tools/test_beta_release.py
+          tag="v$(awk -F= '/^zedsecure.versionName=/{print $2}' gradle.properties)"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi
+          python3 tools/beta_version.py check "$tag" >> "$GITHUB_OUTPUT"
 
       - name: Take every engine from its own build
         run: ./tools/get-cores.sh android
@@ -46,9 +54,9 @@ jobs:
         run: |
           set -e
           ls -l app/libs/zedcore.aar
-          for abi in arm64-v8a armeabi-v7a x86_64; do
+          for abi in arm64-v8a; do
             for lib in libhev-socks5-tunnel libopenconnect libzeptun-jni; do
-              [ -f "app/src/main/jniLibs/$abi/$lib.so" ] || echo "::warning::$abi/$lib.so is missing; that protocol will not work"
+              [ -f "app/src/main/jniLibs/$abi/$lib.so" ] || { echo "::error::$abi/$lib.so is missing"; exit 1; }
             done
             for lib in libhev-socks5-tunnel libopenconnect libzeptun-jni; do
               so="app/src/main/jniLibs/$abi/$lib.so"
@@ -64,7 +72,7 @@ jobs:
 
       - name: Unlock signing
         env:
-          USE_PLAY: ${{ inputs.signing_key != 'upload' }}
+          KEY_CHOICE: ${{ inputs.signing_key }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -75,86 +83,52 @@ jobs:
           PLAY_KEY_PASSWORD: ${{ secrets.PLAY_KEY_PASSWORD }}
         run: |
           umask 077
-          if [ -n "$PLAY_KEYSTORE_BASE64" ] && [ "$USE_PLAY" = "true" ]; then
+          case "$KEY_CHOICE" in play|upload|compatible) ;; *) exit 1 ;; esac
+          if [[ "$KEY_CHOICE" == play || ( "$KEY_CHOICE" == compatible && -n "$PLAY_KEYSTORE_BASE64" ) ]]; then
+            test -n "$PLAY_KEYSTORE_BASE64"
             printf '%s' "$PLAY_KEYSTORE_BASE64" | base64 -d > release.keystore
             STORE_PW="$PLAY_KEYSTORE_PASSWORD"; KEY_PW="$PLAY_KEY_PASSWORD"; ALIAS="$PLAY_KEY_ALIAS"
           else
+            test -n "$KEYSTORE_BASE64"
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
             STORE_PW="$KEYSTORE_PASSWORD"; KEY_PW="$KEY_PASSWORD"; ALIAS="$KEY_ALIAS"
           fi
           { echo "storeFile=release.keystore"; echo "storePassword=$STORE_PW"
             echo "keyPassword=$KEY_PW"; echo "keyAlias=$ALIAS"; } > keystore.properties
 
-      - name: Unit tests (flags)
-        run: ./gradlew --warning-mode all :app:testReleaseUnitTest --tests 'dev.cluvex.zedsecure.ProfileCountryTest' --tests 'dev.cluvex.zedsecure.BetaLogicTest' --tests 'dev.cluvex.zedsecure.Beta2Test' --tests 'dev.cluvex.zedsecure.Beta3Test' --tests 'dev.cluvex.zedsecure.Beta4Test' --tests 'dev.cluvex.zedsecure.Beta4SniTest' --tests 'dev.cluvex.zedsecure.Beta5Test'
+      - name: All release unit tests
+        run: ./gradlew --warning-mode all :app:testReleaseUnitTest -PrdxArm64Only=true
 
       - name: Keep the unit test reports
         if: always()
         uses: actions/upload-artifact@v7
-        with: { name: unit-test-results, path: app/build/test-results/testReleaseUnitTest/*.xml, retention-days: 14, if-no-files-found: warn }
+        with: { name: unit-test-results, path: app/build/test-results/testReleaseUnitTest/*.xml, retention-days: 14, if-no-files-found: error }
 
-      - name: Build
-        run: ./gradlew --warning-mode all :app:assembleRelease
+      - name: Build arm64 only
+        run: ./gradlew --warning-mode all :app:assembleRelease -PrdxArm64Only=true
 
-      - name: Name them for people
-        run: |
-          set -e
-          mkdir -p dist
-          V='${{ steps.v.outputs.name }}'
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            src="app/build/outputs/apk/release/app-$abi-release.apk"
-            [ -f "$src" ] || { echo "::error::$src was not built"; exit 1; }
-            cp "$src" "dist/RdxVpn-$V-$abi.apk"
-          done
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          python3 tools/universal-apk.py "dist/RdxVpn-$V-arm64-v8a.apk" /tmp/universal.apk "dist/RdxVpn-$V-armeabi-v7a.apk"
-          "$BT/zipalign" -f -P 16 4 /tmp/universal.apk /tmp/universal-aligned.apk
-          STORE_PW=$(grep '^storePassword=' keystore.properties | cut -d= -f2-) \
-          KEY_PW=$(grep '^keyPassword=' keystore.properties | cut -d= -f2-) \
-          "$BT/apksigner" sign --ks release.keystore \
-            --ks-key-alias "$(grep '^keyAlias=' keystore.properties | cut -d= -f2-)" \
-            --ks-pass env:STORE_PW --key-pass env:KEY_PW \
-            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false \
-            --out "dist/RdxVpn-$V-universal.apk" /tmp/universal-aligned.apk
-          rm -f /tmp/universal.apk /tmp/universal-aligned.apk
-          for apk in dist/RdxVpn-*.apk; do
-            "$BT/apksigner" verify "$apk"
-            a=$("$BT/apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256' | awk '{print $NF}')
-            b=$("$BT/apksigner" verify --print-certs "dist/RdxVpn-$V-arm64-v8a.apk" | grep -m1 'SHA-256' | awk '{print $NF}')
-            [ "$a" = "$b" ] || { echo "::error::$apk is signed with a different key"; exit 1; }
-          done
-          "$BT/aapt2" dump badging "dist/RdxVpn-$V-universal.apk" | grep -q "native-code: 'arm64-v8a' 'armeabi-v7a'" \
-            || { echo "::error::the universal APK does not carry both ARM ABIs"; exit 1; }
-          ( cd dist && sha256sum RdxVpn-*.apk > SHA256SUMS-android.txt )
-          "$JAVA_HOME/bin/keytool" -printcert -jarfile "dist/RdxVpn-$V-arm64-v8a.apk" | grep -E 'Owner|SHA-256' | head -2
-          ls -l dist
-
-      - name: Publish every ABI as its own release asset
-        if: ${{ inputs.publish_release != 'false' }}
+      - name: Verify package, version, ABI, upgrade and signer
         env:
+          V: ${{ steps.v.outputs.name }}
+          CODE: ${{ steps.v.outputs.code }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          V='${{ steps.v.outputs.name }}'
-          TAG="v${V}"
-          ls -l dist
-          test -n "$(ls dist/RdxVpn-"$V"-*.apk 2>/dev/null)" || { echo "::error::no APK named RdxVpn-$V-*.apk in dist"; exit 1; }
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/RdxVpn-"$V"-*.apk dist/SHA256SUMS-android.txt \
-              --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            # 3.8.27: a version with a suffix (e.g. 3.8.27-beta.1) is a pre-release and must
-            # never become "latest" (the in-app update check reads releases/latest).
-            PRE=""
-            case "$V" in *-*) PRE="--prerelease --latest=false" ;; esac
-            gh release create "$TAG" dist/RdxVpn-"$V"-*.apk dist/SHA256SUMS-android.txt \
-              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" $PRE \
-              --title "RdxVpn ${V}" \
-              --notes "Automated build ${GITHUB_SHA:0:7} (run ${GITHUB_RUN_ID}) - one file per ABI, no zip to download."
-          fi
-          echo "release assets:"
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
-            --jq '.assets[] | "  \(.name)  \(.size)"'
+          set -euo pipefail
+          mkdir dist
+          apk="dist/RdxVpn-$V-arm64-v8a.apk"
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "$apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          gh release download v3.8.27 -R "$GITHUB_REPOSITORY" -p RdxVpn-3.8.27-arm64-v8a.apk -O previous.apk
+          echo 'ba9b65d1cfe721a756a59558522d14c2d3a95e36429a6e7532f8d2b1716e29c3  previous.apk' | sha256sum -c -
+          signer() { "$BT/apksigner" verify --print-certs "$1" | awk '/Signer #1 certificate SHA-256 digest:/ { print $NF }'; }
+          ref=$(signer previous.apk)
+          actual=$(signer "$apk")
+          [[ -n "$ref" && "$actual" == "$ref" ]]
+          "$BT/aapt2" dump badging "$apk" > badging.txt
+          grep -F "package: name='com.rdx.vpn' versionCode='$CODE' versionName='$V'" badging.txt
+          grep -Fx "native-code: 'arm64-v8a'" badging.txt
+          test "$CODE" -gt 95
+          (cd dist && sha256sum *.apk > SHA256SUMS-android.txt && sha256sum -c SHA256SUMS-android.txt)
 
       - name: Forget the key
         if: always()
@@ -162,3 +136,27 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with: { name: android-apks, path: dist/*, retention-days: 30 }
+
+      - name: Publish only as a new prerelease
+        if: ${{ inputs.publish_release == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.name }}
+          CODE: ${{ steps.v.outputs.code }}
+        run: |
+          set -euo pipefail
+          tag="v$V"
+          repo="$GITHUB_REPOSITORY"
+          before=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+          existing=$(git ls-remote --tags origin "refs/tags/$tag" | cut -f1)
+          [[ -z "$existing" || "$existing" == "$GITHUB_SHA" ]]
+          if gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
+            echo '::error::Existing release; increment the beta instead of overwriting.'; exit 1
+          fi
+          test -s "docs/releases/$V.fa.md"
+          cp "docs/releases/$V.fa.md" notes.md
+          printf '\n<!-- rdx-version-code: %s -->\n' "$CODE" >> notes.md
+          gh release create "$tag" dist/* --repo "$repo" --target "$GITHUB_SHA" --prerelease --latest=false --title "RDX VPN™ $V" --notes-file notes.md
+          test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "$before"
+          gh release view "$tag" -R "$repo" --json isDraft,isPrerelease,assets --jq '.isPrerelease and (.isDraft|not) and (.assets|length == 2)' | grep -Fx true

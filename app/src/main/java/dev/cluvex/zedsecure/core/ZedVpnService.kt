@@ -1,15 +1,12 @@
 package dev.cluvex.zedsecure.core
 
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.VpnService
 import android.os.Build
-import android.os.Looper
 import android.os.ParcelFileDescriptor
 import dev.cluvex.zedsecure.core.AppLog as Log
 import dev.amirzr.flutter_v2ray_client.v2ray.core.HevTunCore
@@ -142,18 +139,16 @@ class ZedVpnService : VpnService() {
 
     private var killSwitchActive = false
 
-    // True only while this service is foregrounded for a live session
-    // (set by startInForeground, cleared by stopEverything). notify()
-    // refuses to post once it is false, so no job or racing callback can
-    // resurrect the notification after the final stop.
-    @Volatile private var notificationLive = false
+    private val foreground = ZedServiceNotifications(this)
+    private val lifecycle = ZedServiceLifecycle(::stopEngines) { stopSelf() }
 
     @Volatile private var reconnecting = false
     private var geoReloadJob: Job? = null
-    private var holdWatch: android.net.ConnectivityManager.NetworkCallback? = null
-    private val holdNetworks = java.util.Collections.synchronizedSet(HashSet<android.net.Network>())
-    private var retryJob: Job? = null
-    private var retryDelayMs = RETRY_FIRST_MS
+    private val reconnect = ZedReconnect(
+        this, scope,
+        canRetry = { killSwitchActive && !userStop && !reconnecting },
+        retryFromHold = ::retryFromHold,
+    )
 
     private var connected = false
 
@@ -162,12 +157,7 @@ class ZedVpnService : VpnService() {
 
     private var autoSelectSession = false
     private var networkWatch: android.net.ConnectivityManager.NetworkCallback? = null
-    private var networkTypeWatch: android.net.ConnectivityManager.NetworkCallback? = null
-    private var underlyingWatch: android.net.ConnectivityManager.NetworkCallback? = null
-    @Volatile private var underlyingNetwork: android.net.Network? = null
-    private var underlyingJob: kotlinx.coroutines.Job? = null
-    private var networkTypeJob: Job? = null
-    @Volatile private var builtNetworkType: String? = null
+    private val networkChanges = ZedNetworkWatch(this, scope, ::rebuildForNetworkChange, ::rebuildForNetworkType)
     @Volatile private var swappingCore = false
 
     private var hevIpv4: String = VpnInterfaceAddress.Option2.ipv4Client
@@ -199,13 +189,14 @@ class ZedVpnService : VpnService() {
         // first would flash (and, if teardown stalled, strand) a
         // notification for a session that never runs — e.g. a sticky
         // restart with a null intent on a non-Always-on install.
-        val willRunSession = command == VpnManager.CMD_START ||
-            command == VpnManager.CMD_START_ACTIVE ||
-            intent?.action == VpnService.SERVICE_INTERFACE ||
-            (intent == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isAlwaysOn)
+        val willRunSession = shouldForeground(
+            command,
+            systemStart = intent?.action == VpnService.SERVICE_INTERFACE,
+            alwaysOnRestart = intent == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isAlwaysOn,
+        )
         if (willRunSession) {
             val wentForeground = runCatching {
-                startInForeground(
+                foreground.startInForeground(
                     if (connected) connectedNotification(0, 0, 0, 0) else connectingNotification(),
                 )
             }.isSuccess
@@ -230,7 +221,7 @@ class ZedVpnService : VpnService() {
                 proxyOnly = intent.getBooleanExtra(VpnManager.EXTRA_PROXY_ONLY, false)
                 if (config.isNullOrBlank()) {
                     VpnManager.onError(getString(R.string.engine_missing_config))
-                    notificationLive = false
+                    foreground.silence()
                     stopForeground(Service.STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return START_NOT_STICKY
@@ -240,7 +231,7 @@ class ZedVpnService : VpnService() {
 
                 resetSessionState()
                 stage = VpnNotifications.Stage.Preparing
-                startInForeground(connectingNotification())
+                foreground.startInForeground(connectingNotification())
                 scope.launch { startTunnel(config, socksPort, kind) }
             }
             command == VpnManager.CMD_STOP -> { userStop = true; stopEverything() }
@@ -259,7 +250,7 @@ class ZedVpnService : VpnService() {
     private fun startActiveProfile(allowProxyOnly: Boolean) {
         val state = VpnManager.status.value.state
         if (state.isActive || state.isTransitioning) {
-            startInForeground(if (connected) connectedNotification(0, 0, 0, 0) else connectingNotification())
+            foreground.startInForeground(if (connected) connectedNotification(0, 0, 0, 0) else connectingNotification())
             return
         }
         if (Ikev2Controller.isActive) Ikev2Controller.stop(this)
@@ -270,7 +261,7 @@ class ZedVpnService : VpnService() {
         proxyOnly = false
         stage = VpnNotifications.Stage.Preparing
 
-        startInForeground(connectingNotification())
+        foreground.startInForeground(connectingNotification())
         scope.launch {
             when (val plan = StartPlanner(this@ZedVpnService).planActive(allowProxyOnly)) {
                 is StartPlanner.Plan.Start -> {
@@ -1833,7 +1824,7 @@ class ZedVpnService : VpnService() {
     private fun advance(next: VpnNotifications.Stage) {
         if (connected) return
         stage = next
-        runCatching { notify(connectingNotification()) }
+        runCatching { foreground.post(connectingNotification()) }
         ZedWidgetProvider.refresh(this, force = true)
     }
 
@@ -1845,37 +1836,14 @@ class ZedVpnService : VpnService() {
             livePromotion = livePromotion,
         )
 
-    private fun protocolLabel(): String = when (kind) {
-        VpnManager.KIND_PSIPHON -> "Psiphon"
-        VpnManager.KIND_DNS_TUNNEL -> "DNS"
-        VpnManager.KIND_MASTERDNS -> "MasterDNS"
-        VpnManager.KIND_TOR -> "Tor"
-        VpnManager.KIND_SSH -> "SSH"
-        VpnManager.KIND_OPENCONNECT -> "OpenConnect"
-        VpnManager.KIND_SINGBOX -> "sing-box"
-        VpnManager.KIND_IKEV2 -> "IKEv2"
-        VpnManager.KIND_AETHER -> "Aether"
-
-        VpnManager.KIND_CROSS_CHAIN ->
-            "${engineLabel(crossInnerKind)} → ${engineLabel(crossOuterKind)}"
-        else -> if (proxyOnly) "Xray · Proxy" else "Xray"
-    }
-
-    private fun engineLabel(k: String?): String = when (k) {
-        VpnManager.KIND_PSIPHON -> "Psiphon"
-        VpnManager.KIND_DNS_TUNNEL -> "DNS"
-        VpnManager.KIND_MASTERDNS -> "MasterDNS"
-        VpnManager.KIND_TOR -> "Tor"
-        VpnManager.KIND_SSH -> "SSH"
-        else -> "Xray"
-    }
+    private fun protocolLabel(): String =
+        notificationProtocolLabel(kind, proxyOnly, crossInnerKind, crossOuterKind)
 
     private fun finishConnected() {
         connected = true
         if (reconnecting) LogBus.append("I/Kill switch: reconnected; traffic flows through the VPN again")
         reconnecting = false
-        stopHoldWatch()
-        retryDelayMs = RETRY_FIRST_MS
+        reconnect.onConnected()
         geoReloadJob?.cancel()
         geoReloadJob = scope.launch {
             dev.cluvex.zedsecure.data.assets.GeoAutoFetch.ready.collect { reloadForGeoFiles() }
@@ -1895,43 +1863,11 @@ class ZedVpnService : VpnService() {
                 null
             },
         )
-        notify(connectedNotification(0, 0, 0, 0))
+        foreground.post(connectedNotification(0, 0, 0, 0))
         ZedWidgetProvider.refresh(this, force = true)
         startStatsLoop()
-        watchNetworkType()
-        watchUnderlyingNetwork()
-    }
-
-    private fun watchUnderlyingNetwork() {
-        if (underlyingWatch != null || kind != VpnManager.KIND_XRAY) return
-        if (!SettingsRepository(this).settings.value.reconnectOnNetworkChange) return
-        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
-        underlyingNetwork = null
-        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) {
-                val previous = underlyingNetwork
-                underlyingNetwork = network
-                if (previous == null || previous == network) return
-                underlyingJob?.cancel()
-                underlyingJob = scope.launch {
-                    delay(NETWORK_SETTLE_MS)
-                    rebuildForNetworkChange()
-                }
-            }
-        }
-        runCatching { cm.registerDefaultNetworkCallback(callback) }
-            .onSuccess { underlyingWatch = callback }
-            .onFailure { Log.w(TAG, "network change watch unavailable", it) }
-    }
-
-    private fun stopUnderlyingWatch() {
-        underlyingJob?.cancel()
-        underlyingJob = null
-        underlyingWatch?.let { cb ->
-            runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
-        }
-        underlyingWatch = null
-        underlyingNetwork = null
+        networkChanges.watchNetworkType(kind, autoSelectSession)
+        networkChanges.watchUnderlyingNetwork(kind)
     }
 
     private fun rebuildForNetworkChange() {
@@ -1940,7 +1876,7 @@ class ZedVpnService : VpnService() {
             LogBus.append("I/Network: the network changed; auto-select keeps its own connections")
             return
         }
-        networkTypeJob?.cancel()
+        networkChanges.cancelPendingTypeChange()
         val plan = StartPlanner(this).planActive(allowProxyOnly = proxyOnly)
         val sameSession = plan is StartPlanner.Plan.Start && plan.kind == VpnManager.KIND_XRAY &&
             plan.proxyOnly == proxyOnly && plan.remark == remark &&
@@ -1956,7 +1892,7 @@ class ZedVpnService : VpnService() {
             swappingCore = false
         }
         if (started) {
-            builtNetworkType = NetworkKind.current(this)
+            networkChanges.builtNetworkType = NetworkKind.current(this)
             LogBus.append("I/Network: the network changed; the tunnel was rebuilt on the new one")
         } else {
             VpnManager.onError(coreStartError())
@@ -1964,48 +1900,15 @@ class ZedVpnService : VpnService() {
         }
     }
 
-    private fun watchNetworkType() {
-        if (networkTypeWatch != null || kind != VpnManager.KIND_XRAY || autoSelectSession) return
-        val settings = SettingsRepository(this).settings.value
-        val dependent = dev.cluvex.zedsecure.domain.config.RoutingMigration.effectiveRulesets(settings)
-            .any { it.enabled && it.networkType.isNotEmpty() }
-        if (!dependent) return
-        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
-        builtNetworkType = NetworkKind.current(this)
-        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
-                val type = NetworkKind.of(caps) ?: return
-                if (type == builtNetworkType) return
-                networkTypeJob?.cancel()
-                networkTypeJob = scope.launch {
-                    delay(NETWORK_SETTLE_MS)
-                    rebuildForNetworkType(type)
-                }
-            }
-        }
-        runCatching { cm.registerDefaultNetworkCallback(callback) }
-            .onSuccess { networkTypeWatch = callback }
-            .onFailure { Log.w(TAG, "network type watch unavailable", it) }
-    }
-
-    private fun stopNetworkTypeWatch() {
-        networkTypeJob?.cancel()
-        networkTypeJob = null
-        networkTypeWatch?.let { cb ->
-            runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
-        }
-        networkTypeWatch = null
-    }
-
     private fun rebuildForNetworkType(type: String) {
         if (!connected || kind != VpnManager.KIND_XRAY || autoSelectSession) return
-        underlyingJob?.cancel()
+        networkChanges.cancelPendingNetworkChange()
         val plan = StartPlanner(this).planActive(allowProxyOnly = proxyOnly)
         val sameSession = plan is StartPlanner.Plan.Start && plan.kind == VpnManager.KIND_XRAY &&
             plan.proxyOnly == proxyOnly && plan.remark == remark &&
             plan.socksPort == (VpnManager.activeSocksPort ?: plan.socksPort)
         if (!sameSession) {
-            builtNetworkType = type
+            networkChanges.builtNetworkType = type
             LogBus.append("W/Routing: the network is now $type; reconnect to use the rules for it")
             return
         }
@@ -2016,7 +1919,7 @@ class ZedVpnService : VpnService() {
             swappingCore = false
         }
         if (started) {
-            builtNetworkType = type
+            networkChanges.builtNetworkType = type
             LogBus.append("I/Routing: the network is now $type; the rules for it are in use")
         } else {
             VpnManager.onError(coreStartError())
@@ -2071,23 +1974,13 @@ class ZedVpnService : VpnService() {
         chip = notifChip,
     )
 
-    private var lastUidRx = -1L
-    private var lastUidTx = -1L
+    private val uidTraffic = UidTrafficCounter()
 
     private fun uidTrafficDelta(): Pair<Long, Long> {
         val uid = android.os.Process.myUid()
         val rx = android.net.TrafficStats.getUidRxBytes(uid)
         val tx = android.net.TrafficStats.getUidTxBytes(uid)
-        val unsupported = android.net.TrafficStats.UNSUPPORTED.toLong()
-        if (rx == unsupported || tx == unsupported) return 0L to 0L
-        val delta = if (lastUidRx < 0) {
-            0L to 0L
-        } else {
-            (rx - lastUidRx).coerceAtLeast(0) to (tx - lastUidTx).coerceAtLeast(0)
-        }
-        lastUidRx = rx
-        lastUidTx = tx
-        return delta
+        return uidTraffic.sample(rx, tx)
     }
 
     private val powerManager by lazy { getSystemService(POWER_SERVICE) as android.os.PowerManager }
@@ -2096,10 +1989,7 @@ class ZedVpnService : VpnService() {
         statsJob?.cancel()
         statsJob = scope.launch {
             val startedAt = android.os.SystemClock.elapsedRealtime()
-            var ticks = 0
-            var elapsed: Int
-            var totalDown = 0L
-            var totalUp = 0L
+            val traffic = SessionTraffic()
 
             var waitMs = dev.cluvex.zedsecure.domain.power.PowerPolicy.cadence(screenOn = true).tickMs
             var lastPollSec = 0
@@ -2128,8 +2018,7 @@ class ZedVpnService : VpnService() {
                     else -> swappingCore || XrayController.isRunning
                 }
                 if (!running) { onTunnelFailed(null); break }
-                elapsed = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000).toInt()
-                ticks++
+                val elapsed = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000).toInt()
                 val awake = runCatching { powerManager.isInteractive }.getOrDefault(true)
                 val cadence = dev.cluvex.zedsecure.domain.power.PowerPolicy.cadence(screenOn = awake)
                 waitMs = cadence.tickMs
@@ -2162,29 +2051,21 @@ class ZedVpnService : VpnService() {
                         else -> XrayController.readTrafficDelta()
                     }
                 }
-                totalDown += down
-                totalUp += up
-
-                val seconds = (waited / 1000L).coerceAtLeast(1L)
-                VpnManager.onMetrics(elapsed, down / seconds, up / seconds, totalDown, totalUp)
-                lastDownBps = down / seconds
-                lastUpBps = up / seconds
+                val (downBps, upBps, totalDown, totalUp) = traffic.record(down, up, waited)
+                VpnManager.onMetrics(elapsed, downBps, upBps, totalDown, totalUp)
+                lastDownBps = downBps
+                lastUpBps = upBps
                 lastTotalDown = totalDown
                 lastTotalUp = totalUp
 
                 val repaint = elapsed - lastNotifySec >= cadence.notifySeconds
                 if (repaint) {
                     lastNotifySec = elapsed
-                    if (showSpeed) notify(connectedNotification(down / seconds, up / seconds, totalDown, totalUp))
+                    if (showSpeed) foreground.post(connectedNotification(downBps, upBps, totalDown, totalUp))
                     ZedWidgetProvider.refresh(this@ZedVpnService)
                 }
             }
         }
-    }
-
-    private fun notify(notification: android.app.Notification) {
-        if (!notificationLive) return
-        getSystemService(NotificationManager::class.java)?.notify(VpnNotifications.NOTIFICATION_ID, notification)
     }
 
     private fun VpnService.Builder.applyAppRules(settings: AppSettings, selfInTunnel: Boolean = false) {
@@ -2334,7 +2215,7 @@ class ZedVpnService : VpnService() {
                     showSpeed = s.speedInNotification
                     livePromotion = s.liveNotification
                     notifChip = s.notifChip
-                    if (connected) notify(connectedNotification(lastDownBps, lastUpBps, lastTotalDown, lastTotalUp))
+                    if (connected) foreground.post(connectedNotification(lastDownBps, lastUpBps, lastTotalDown, lastTotalUp))
                 }
         }
     }
@@ -2345,8 +2226,7 @@ class ZedVpnService : VpnService() {
         notifSettingsJob?.cancel()
         notifSettingsJob = null
         statsJob?.cancel()
-        stopNetworkTypeWatch()
-        stopUnderlyingWatch()
+        networkChanges.stop()
         stopAutoSelectSession()
         psiphon?.stop(); psiphon = null
         dnsTunnel?.stop(); dnsTunnel = null
@@ -2393,24 +2273,21 @@ class ZedVpnService : VpnService() {
         connectWhen = 0L
         crossInnerKind = null
 
-        lastUidRx = -1L
-        lastUidTx = -1L
+        uidTraffic.reset()
     }
-
-    private val tearingDown = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun stopEverything() {
         if (reconnecting && !userStop && killSwitchEnabled && ensureKillSwitchTun()) {
             holdTraffic(null)
             return
         }
-        stopHoldWatch()
+        reconnect.stop()
         reconnecting = false
         // A user stop tears the kill-switch hold down fully: the flag
         // must not survive the stop, or a later failure callback could
         // mistake this dead service for a live hold.
         killSwitchActive = false
-        notificationLive = false
+        foreground.silence()
         localAuth = null
         dev.cluvex.zedsecure.domain.config.LocalProxyAuth.end()
         val tunToClose = tun
@@ -2423,11 +2300,9 @@ class ZedVpnService : VpnService() {
         }
         stopForeground(Service.STOP_FOREGROUND_REMOVE)
         // Belt and braces: stopForeground removes the foreground
-        // notification, but a plain notify() update to the same id from
+        // notification, but a plain foreground.post() update to the same id from
         // a racing callback must not leave an orphan behind either.
-        runCatching {
-            getSystemService(NotificationManager::class.java)?.cancel(VpnNotifications.NOTIFICATION_ID)
-        }
+        foreground.cancel()
         // The sibling services own their own notifications and tunnels:
         // stopping here must stop them too, or their notification (and
         // tunnel) outlives this service's stop. Both stops are
@@ -2438,20 +2313,7 @@ class ZedVpnService : VpnService() {
         runCatching { SstpBridge.stop(this) }
         ZedWidgetProvider.refresh(this, force = true)
 
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            stopEngines()
-            runCatching { tunToClose?.close() }
-            stopSelf()
-            return
-        }
-        if (!tearingDown.compareAndSet(false, true)) return
-
-        Thread({
-            runCatching { stopEngines() }
-            runCatching { tunToClose?.close() }
-            tearingDown.set(false)
-            stopSelf()
-        }, "zed-teardown").apply { isDaemon = false }.start()
+        lifecycle.tearDown(tunToClose)
     }
 
     private fun armTorBootstrapDeadline(bridged: java.util.concurrent.atomic.AtomicBoolean) {
@@ -2501,7 +2363,7 @@ class ZedVpnService : VpnService() {
         ensureKillSwitchTun()
         VpnManager.onError(reason ?: getString(R.string.kill_switch))
         runCatching {
-            notify(
+            foreground.post(
                 notifications.build(
                     server = remark,
                     phase = VpnNotifications.Phase.Failed(
@@ -2512,74 +2374,19 @@ class ZedVpnService : VpnService() {
             )
         }
         ZedWidgetProvider.refresh(this, force = true)
-        watchForNetwork()
-        scheduleRetry(retryDelayMs)
-        retryDelayMs = (retryDelayMs * 2).coerceAtMost(RETRY_MAX_MS)
-    }
-
-    private fun watchForNetwork() {
-        if (holdWatch != null) return
-        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
-        val request = android.net.NetworkRequest.Builder()
-            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-            .build()
-        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) {
-                val fresh = holdNetworks.add(network)
-                if (fresh) networkCameBack()
-            }
-
-            override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
-                if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) && holdNetworks.add(network)) {
-                    networkCameBack()
-                }
-            }
-
-            override fun onLost(network: android.net.Network) {
-                holdNetworks.remove(network)
-            }
-        }
-        holdNetworks.clear()
-        runCatching { cm.registerNetworkCallback(request, callback) }
-            .onSuccess { holdWatch = callback }
-            .onFailure { Log.w(TAG, "kill-switch network watch unavailable", it) }
-    }
-
-    private fun networkCameBack() {
-        if (!killSwitchActive || userStop || reconnecting) return
-        retryDelayMs = RETRY_FIRST_MS
-        scheduleRetry(NETWORK_SETTLE_MS)
-    }
-
-    private fun stopHoldWatch() {
-        retryJob?.cancel()
-        retryJob = null
-        holdWatch?.let { cb ->
-            runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
-        }
-        holdWatch = null
-        holdNetworks.clear()
-    }
-
-    private fun scheduleRetry(delayMs: Long) {
-        retryJob?.cancel()
-        retryJob = scope.launch {
-            delay(delayMs)
-            retryFromHold()
-        }
+        reconnect.onHold()
     }
 
     private fun retryFromHold() {
         if (userStop || !killSwitchActive || reconnecting) return
-        if (holdWatch != null && holdNetworks.isEmpty()) {
+        if (reconnect.waitingForNetwork()) {
             LogBus.append("I/Kill switch: no network yet; reconnecting once one is back")
             return
         }
         LogBus.append("I/Kill switch: reconnecting")
         reconnecting = true
         stage = VpnNotifications.Stage.Preparing
-        runCatching { notify(connectingNotification()) }
+        runCatching { foreground.post(connectingNotification()) }
         when (val plan = StartPlanner(this).planActive(allowProxyOnly = false)) {
             is StartPlanner.Plan.Start -> {
                 VpnManager.onStarting(plan.remark)
@@ -2626,10 +2433,8 @@ class ZedVpnService : VpnService() {
         // stopEverything() removes the notification synchronously, but a
         // destroy must never leave one behind even if that call raced a
         // teardown already in flight: cancel the id outright.
-        notificationLive = false
-        runCatching {
-            getSystemService(NotificationManager::class.java)?.cancel(VpnNotifications.NOTIFICATION_ID)
-        }
+        foreground.silence()
+        foreground.cancel()
         // stopEverything() already reaches stopAether() via stopEngines(),
         // but it may hand teardown to a background thread; stop the Aether
         // process directly here too so a service destroy never leaks it.
@@ -2644,15 +2449,6 @@ class ZedVpnService : VpnService() {
         writer.println(ZepTunCore.stats())
         writer.println()
         writer.println(XrayController.runtimeReport(if (args?.contains("all") == true) 40 else 12))
-    }
-
-    private fun startInForeground(notification: android.app.Notification) {
-        notificationLive = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(VpnNotifications.NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(VpnNotifications.NOTIFICATION_ID, notification)
-        }
     }
 
     private fun crossChainHasDnsTunnel(wrapper: String): Boolean = runCatching {
@@ -2929,10 +2725,6 @@ class ZedVpnService : VpnService() {
         private const val TAG = "ZedVpnService"
 
         private const val ZEPTUN_PROOF_MS = 6_000L
-
-        private const val NETWORK_SETTLE_MS = 1_500L
-        private const val RETRY_FIRST_MS = 3_000L
-        private const val RETRY_MAX_MS = 60_000L
 
         private const val SHIM_PORT = LocalPorts.SHIM
 

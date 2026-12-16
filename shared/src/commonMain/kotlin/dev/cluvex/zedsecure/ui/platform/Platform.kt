@@ -2,6 +2,7 @@ package dev.cluvex.zedsecure.ui.platform
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import dev.cluvex.zedsecure.data.assets.GeoAssets
+import dev.cluvex.zedsecure.data.update.UpdateInfo
 import dev.cluvex.zedsecure.data.update.Distribution
 import dev.cluvex.zedsecure.data.update.GitHubReleases
 
@@ -96,6 +97,13 @@ interface Platform {
     val distribution: Distribution get() = Distribution.GitHub
 
     val deviceAbis: List<String> get() = emptyList()
+
+    val installedVersionCode: Int? get() = null
+
+    fun startUpdate(info: UpdateInfo) {
+        val url = info.downloadUrl
+        if (distribution == Distribution.PlayStore || url == null) openStorePage() else openUri(url)
+    }
 
     fun openStorePage() {
         openUri(

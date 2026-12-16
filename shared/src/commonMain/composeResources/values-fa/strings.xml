@@ -562,7 +562,7 @@
     <string name="notif_channel_name">وضعیت اتصال</string>
     <string name="notif_channel_desc">هنگام اتصال، تونل، سرعت و مدت زمان را زنده نشان می‌دهد</string>
     <string name="fcm_channel_name">اعلان‌های RDX</string>
-    <string name="fcm_channel_desc">خبرهای RDX VPN، مثل نسخه جدید</string>
+    <string name="fcm_channel_desc">خبرهای ⁦RDX VPN™⁩، مثل نسخه جدید</string>
     <string name="notif_speeds">↓ %1$s   ↑ %2$s</string>
     <string name="notif_totals">این نشست: %1$s دریافت · %2$s ارسال</string>
     <string name="subs_user_agent">User-Agent (اختیاری)</string>
@@ -937,7 +937,7 @@
     <string name="personalize_upload_tile_sub">رنگ مستطیلی که پشت آن‌هاست</string>
     <string name="subs_ua_preset">یوزر ایجنت</string>
     <string name="subs_ua_v2rayng">v2rayNG (پیشنهادی)</string>
-    <string name="subs_ua_zedsecure">RDX VPN</string>
+    <string name="subs_ua_zedsecure">RDX VPN™</string>
     <string name="subs_ua_custom">دلخواه</string>
     <string name="subs_ua_hint">خیلی از ارائه‌دهنده‌ها کانفیگ‌های JSON سفارشی خود را فقط به یوزر ایجنت v2rayNG می‌دهند و به بقیه لینک ساده می‌دهند.</string>
     <string name="subs_edit">ویرایش سابسکریپشن</string>

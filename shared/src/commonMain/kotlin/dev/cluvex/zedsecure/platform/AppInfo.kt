@@ -7,6 +7,8 @@ object AppInfo {
     @Volatile
     var versionName: String = "3.0.9"
 
+    fun isBeta(version: String): Boolean = "-beta." in version
+
     val userAgent: String get() = "RdxVpn/$versionName"
 }
 
