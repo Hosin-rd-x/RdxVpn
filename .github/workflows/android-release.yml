@@ -120,13 +120,16 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           gh release download v3.8.27 -R "$GITHUB_REPOSITORY" -p RdxVpn-3.8.27-arm64-v8a.apk -O previous.apk
           echo 'ba9b65d1cfe721a756a59558522d14c2d3a95e36429a6e7532f8d2b1716e29c3  previous.apk' | sha256sum -c -
-          signer() { "$BT/apksigner" verify --print-certs "$1" | awk '/Signer #1 certificate SHA-256 digest:/ { print $NF }'; }
+          signer() { "$BT/apksigner" verify --print-certs "$1" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ { print $NF }'; }
           ref=$(signer previous.apk)
           actual=$(signer "$apk")
-          [[ -n "$ref" && "$actual" == "$ref" ]]
+          [[ "$ref" =~ ^[a-fA-F0-9]{64}$ ]] || { echo '::error::Cannot parse stable signer'; exit 1; }
+          [[ "$actual" == "$ref" ]] || { echo '::error::Signer mismatch'; exit 1; }
+          echo 'Signer matches stable'
           "$BT/aapt2" dump badging "$apk" > badging.txt
-          grep -F "package: name='com.rdx.vpn' versionCode='$CODE' versionName='$V'" badging.txt
-          grep -Fx "native-code: 'arm64-v8a'" badging.txt
+          grep -E '^(package:|native-code:)' badging.txt
+          grep '^package:' badging.txt | grep -F "name='com.rdx.vpn'" | grep -F "versionCode='$CODE'" | grep -F "versionName='$V'"
+          grep -E "^native-code:[[:space:]]+'arm64-v8a'[[:space:]]*$" badging.txt
           test "$CODE" -gt 95
           (cd dist && sha256sum *.apk > SHA256SUMS-android.txt && sha256sum -c SHA256SUMS-android.txt)
 
