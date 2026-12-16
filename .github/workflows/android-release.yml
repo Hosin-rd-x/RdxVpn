@@ -120,7 +120,28 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           gh release download v3.8.27 -R "$GITHUB_REPOSITORY" -p RdxVpn-3.8.27-arm64-v8a.apk -O previous.apk
           echo 'ba9b65d1cfe721a756a59558522d14c2d3a95e36429a6e7532f8d2b1716e29c3  previous.apk' | sha256sum -c -
-          signer() { "$BT/apksigner" verify --print-certs "$1" | awk '/^Signer .*certificate SHA-256 digest:/ { print tolower($NF) }' | sort -u; }
+          # Read the verified X.509 certificate directly, independent of CLI formatting.
+          cat > "$RUNNER_TEMP/Signer.java" <<'JAVA'
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          import java.security.MessageDigest;
+          import java.util.HexFormat;
+          class Signer {
+              public static void main(String[] args) throws Exception {
+                  var result = new ApkVerifier.Builder(new File(args[0])).build().verify();
+                  var certs = result.getSignerCertificates();
+                  if (!result.isVerified() || certs.size() != 1) {
+                      throw new SecurityException("Expected one verified APK signer");
+                  }
+                  var sha = MessageDigest.getInstance("SHA-256");
+                  System.out.println(HexFormat.of().formatHex(sha.digest(certs.get(0).getEncoded())));
+              }
+          }
+          JAVA
+          signer() {
+            "$BT/apksigner" verify "$1" >&2 || return 1
+            java -cp "$BT/lib/apksigner.jar" "$RUNNER_TEMP/Signer.java" "$1"
+          }
           ref=$(signer previous.apk)
           actual=$(signer "$apk")
           [[ "$ref" =~ ^[a-fA-F0-9]{64}$ ]] || { echo '::error::Cannot parse stable signer'; exit 1; }
