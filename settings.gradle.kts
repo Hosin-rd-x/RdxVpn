@@ -7,6 +7,12 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        if (System.getenv("GITHUB_ACTIONS") == "true") {
+            gradlePluginPortal {
+                content { includeGroupByRegex("org[.]gradle[.]toolchains([.].*)?") }
+            }
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
         gradlePluginPortal()
 
