@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.core
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
@@ -14,6 +15,7 @@ object AndroidVpn {
 
         proxyOnly: Boolean = false,
     ) {
+        if (!AndroidEntitlement.allowed(context)) return
         VpnManager.onStarting(remark)
 
         val viaFile = configJson.length > INLINE_CONFIG_LIMIT

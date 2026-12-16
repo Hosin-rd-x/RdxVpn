@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.core
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -48,16 +49,25 @@ class SubscriptionUpdateJobService : JobService() {
     private var running: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
+        if (!AndroidEntitlement.allowed(this)) return false
         val container = (application as ZedSecureApp).container
         val settings = container.settingsRepository.settings.value
         if (!settings.autoUpdateSubscriptions) return false
         running = scope.launch {
-            val refreshed = runCatching {
-                container.configRepository.updateDueSubscriptions(settings.subscriptionUpdateIntervalHours)
-            }.getOrDefault(0)
-            if (refreshed > 0) Log.i(TAG, "auto-updated $refreshed subscription(s)")
+            val owner = coroutineContext[Job]
+            val watcher = AndroidEntitlement.from(this@SubscriptionUpdateJobService)?.observeLoss(this) {
+                owner?.cancel()
+            }
+            try {
+                val refreshed = runCatching {
+                    container.configRepository.updateDueSubscriptions(settings.subscriptionUpdateIntervalHours)
+                }.getOrDefault(0)
+                if (refreshed > 0) Log.i(TAG, "auto-updated $refreshed subscription(s)")
 
-            jobFinished(params, false)
+            } finally {
+                watcher?.cancel()
+                jobFinished(params, false)
+            }
         }
         return true
     }

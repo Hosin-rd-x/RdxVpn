@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.foxy.vpn
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -315,16 +316,29 @@ class FoxyVpnService : VpnService() {
         wifiLock = null
     }
 
+    private var entitlementWatch: Job? = null
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
 
         val action = intent?.action ?: ACTION_CONNECT
         if (action == ACTION_CONNECT || action == VpnService.SERVICE_INTERFACE) {
+            if (!AndroidEntitlement.allowed(this)) {
+                requestDisconnect("subscription access required")
+                return START_NOT_STICKY
+            }
+            if (entitlementWatch?.isActive != true) {
+                entitlementWatch = AndroidEntitlement.from(this)?.observeLoss(scope) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        requestDisconnect("subscription access required")
+                    }
+                }
+            }
 
             if (_state.value != ConnectionState.DISCONNECTED) {
                 AppLogger.d(TAG, "ignoring duplicate connect request while ${_state.value}")
 
                 enterForeground(statusLabel)
-                return START_STICKY
+                return entitlementRestartMode()
             }
             if (intent == null) {
                 AppLogger.i(TAG, "the service was restarted by the system; bringing the tunnel back up")
@@ -342,12 +356,15 @@ class FoxyVpnService : VpnService() {
             acquireWakeLocks()
             connectJob = scope.launch { opMutex.withLock { connect() } }
 
-            return START_STICKY
+            return entitlementRestartMode()
         } else if (action == ACTION_DISCONNECT) {
             requestDisconnect("requested by the user")
         }
         return START_NOT_STICKY
     }
+
+    private fun entitlementRestartMode() =
+        if (dev.cluvex.zedsecure.BuildConfig.SUBSCRIPTION_BETA_ENABLED) START_NOT_STICKY else START_STICKY
 
     private fun requestDisconnect(reason: String) {
         val idle = _state.value == ConnectionState.DISCONNECTED &&
@@ -390,7 +407,7 @@ class FoxyVpnService : VpnService() {
     }
 
     private fun ensureGenerationCurrent(myGeneration: Int) {
-        if (myGeneration != connectionGeneration) {
+        if (myGeneration != connectionGeneration || !AndroidEntitlement.allowed(this)) {
             throw CancellationException("connect was superseded by a newer request")
         }
     }
@@ -490,6 +507,7 @@ class FoxyVpnService : VpnService() {
     }
 
     private suspend fun connect() {
+        if (!AndroidEntitlement.allowed(this)) return
 
         val myGeneration = ++connectionGeneration
 
@@ -1133,6 +1151,7 @@ class FoxyVpnService : VpnService() {
     }
 
     private fun establishTun(excludedApps: Set<String>, customDnsServer: String?): ParcelFileDescriptor? {
+        if (!AndroidEntitlement.allowed(this)) return null
         val dnsServer = customDnsServer ?: HevSocks5TunnelConfig.MAPDNS_ADDRESS
         if (customDnsServer != null) {
             AppLogger.i(TAG, "establishTun: dns=$customDnsServer (user-selected, resolved over the tunnel)")
@@ -1341,6 +1360,7 @@ class FoxyVpnService : VpnService() {
         val lastError: StateFlow<String?> = _lastError
 
         fun start(context: Context, remark: String? = null) {
+            if (!AndroidEntitlement.allowed(context)) return
             val intent = Intent(context, FoxyVpnService::class.java).setAction(ACTION_CONNECT)
             if (!remark.isNullOrBlank()) intent.putExtra(VpnManager.EXTRA_REMARK, remark)
             context.startForegroundService(intent)

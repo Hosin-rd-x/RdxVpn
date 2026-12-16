@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.core
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -69,6 +70,10 @@ class ZedTileService : TileService() {
     }
 
     private fun connectOrOpen() {
+        if (!AndroidEntitlement.allowed(this)) {
+            openAppToConnect()
+            return
+        }
         val profile = runCatching {
             (application as dev.cluvex.zedsecure.ZedSecureApp).container.configRepository.activeProfile()
         }.getOrNull()
@@ -81,6 +86,10 @@ class ZedTileService : TileService() {
             val plan = runCatching {
                 kotlinx.coroutines.withContext(Dispatchers.IO) { StartPlanner(this@ZedTileService).plan(profile) }
             }.getOrNull()
+            if (!AndroidEntitlement.allowed(this@ZedTileService)) {
+                openAppToConnect()
+                return@launch
+            }
             val started = when (plan) {
                 is StartPlanner.Plan.Start -> runCatching {
                     AndroidVpn.start(

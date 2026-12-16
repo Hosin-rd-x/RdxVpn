@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import dev.cluvex.zedsecure.BuildConfig
 import dev.cluvex.zedsecure.MainActivity
 import dev.cluvex.zedsecure.R
 import dev.cluvex.zedsecure.data.settings.SettingsRepository
@@ -30,6 +31,7 @@ class RdxMessagingService : FirebaseMessagingService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onMessageReceived(message: RemoteMessage) {
+        if (BuildConfig.SUBSCRIPTION_BETA_ENABLED) return
         val title = message.notification?.title ?: message.data["title"]
         val body = message.notification?.body ?: message.data["body"]
         if (title.isNullOrBlank() && body.isNullOrBlank()) return
@@ -37,6 +39,7 @@ class RdxMessagingService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
+        if (BuildConfig.SUBSCRIPTION_BETA_ENABLED) return
         runCatching {
             val repo = SettingsRepository(applicationContext)
             scope.launch {

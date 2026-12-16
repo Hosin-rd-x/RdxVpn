@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.core
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -180,6 +181,17 @@ class ZedVpnService : VpnService() {
         XrayController.onCoreShutdown = { onTunnelFailed(null) }
     }
 
+    private var entitlementWatch: kotlinx.coroutines.Job? = null
+
+    private fun stopForEntitlementLoss() {
+        userStop = true
+        reconnect.stop()
+        // Destroy the service (including in-flight setup and the TUN), not a
+        // normal retry/kill-switch hold. Android will not receive a restart request.
+        scope.cancel()
+        stopSelf()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val command = intent?.getStringExtra(VpnManager.EXTRA_COMMAND)
 
@@ -195,6 +207,15 @@ class ZedVpnService : VpnService() {
             alwaysOnRestart = intent == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isAlwaysOn,
         )
         if (willRunSession) {
+            if (!AndroidEntitlement.allowed(this)) {
+                // Never consume denied config handoff or attempt to start an engine.
+                if (command == VpnManager.CMD_START) runCatching { java.io.File(filesDir, "pending-config.json").delete() }
+                stopForEntitlementLoss()
+                return START_NOT_STICKY
+            }
+            if (entitlementWatch?.isActive != true) {
+                entitlementWatch = AndroidEntitlement.from(this)?.observeLoss(scope, ::stopForEntitlementLoss)
+            }
             val wentForeground = runCatching {
                 foreground.startInForeground(
                     if (connected) connectedNotification(0, 0, 0, 0) else connectingNotification(),
@@ -244,7 +265,7 @@ class ZedVpnService : VpnService() {
                 startActiveProfile(allowProxyOnly = false)
             else -> stopEverything()
         }
-        return START_STICKY
+        return if (dev.cluvex.zedsecure.BuildConfig.SUBSCRIPTION_BETA_ENABLED) START_NOT_STICKY else START_STICKY
     }
 
     private fun startActiveProfile(allowProxyOnly: Boolean) {
@@ -299,6 +320,7 @@ class ZedVpnService : VpnService() {
     }
 
     private fun startTunnel(configJson: String, socksPort: Int, kind: String) {
+        if (!AndroidEntitlement.allowed(this)) { stopForEntitlementLoss(); return }
         val settings = SettingsRepository(this).settings.value
         killSwitchEnabled = settings.killSwitch
         userStop = false
@@ -372,6 +394,11 @@ class ZedVpnService : VpnService() {
         if (descriptor == null) {
             VpnManager.onError(getString(R.string.engine_no_interface))
             stopEverything()
+            return
+        }
+        if (!AndroidEntitlement.allowed(this)) {
+            runCatching { descriptor.close() }
+            stopForEntitlementLoss()
             return
         }
         val held = tun
@@ -2327,6 +2354,7 @@ class ZedVpnService : VpnService() {
     }
 
     private fun ensureKillSwitchTun(): Boolean {
+        if (!AndroidEntitlement.allowed(this)) return false
         if (tun != null) return true
         return runCatching {
             val b = Builder()
@@ -2378,6 +2406,7 @@ class ZedVpnService : VpnService() {
     }
 
     private fun retryFromHold() {
+        if (!AndroidEntitlement.allowed(this)) { stopForEntitlementLoss(); return }
         if (userStop || !killSwitchActive || reconnecting) return
         if (reconnect.waitingForNetwork()) {
             LogBus.append("I/Kill switch: no network yet; reconnecting once one is back")

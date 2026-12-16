@@ -636,6 +636,7 @@
     <string name="masterdns_stalled">Time ran out while resolvers were still being tested (%1$d of %2$d checked, %3$d usable). Use a shorter resolver list, or turn on the DNS pool.</string>
     <string name="ikev2_requires_ipsec">This device does not support IKEv2/IPsec VPNs</string>
     <string name="ikev2_vpn_manager_unavailable">The system VPN service is unavailable</string>
+    <string name="ikev2_subscription_beta_unavailable">IKEv2 is paused in the subscription beta because Android can keep the connection running after this app closes. Use another VPN protocol for this beta.</string>
     <string name="ikev2_cert_unavailable">The selected client certificate could not be read. Pick it again in the profile.</string>
     <string name="ikev2_cert_not_exportable">The private key of this certificate is hardware-backed and cannot be used for IKEv2. Install a software-backed certificate instead.</string>
     <string name="ikev2_ca_invalid">The CA certificate could not be read. Import it again, or clear it to use the system store.</string>
@@ -707,4 +708,16 @@
     <string name="widget_toggle_label">RDX VPN™ toggle</string>
     <string name="widget_toggle_description">One tap to connect or disconnect.</string>
     <string name="widget_preview_down_rate" translatable="false">12.4 MB/s</string>
-    <string name="widget_preview_up_rate" translatable="false">1.8 MB/s</string></resources>
+    <string name="widget_preview_up_rate" translatable="false">1.8 MB/s</string>    <string name="entitlement_title">Subscription</string>
+    <string name="entitlement_intro">Activate once for a free 24-hour trial. After that, redeem a code to keep using all features.</string>
+    <string name="entitlement_renew">Enter the 32-character code to activate or renew your subscription.</string>
+    <string name="entitlement_code">Redemption code</string>
+    <string name="entitlement_redeem">Redeem code</string>
+    <string name="entitlement_retry">Check access</string>
+    <string name="entitlement_busy">Checking access…</string>
+    <string name="entitlement_unavailable">Subscription service unavailable. Check your connection and try again.</string>
+    <string name="entitlement_trial_used">This device has already used its free trial.</string>
+    <string name="entitlement_code_rejected">This code is invalid, expired, or already used.</string>
+    <string name="entitlement_required">Subscription access required. Open the app to check access or redeem a code.</string>
+    <string name="entitlement_active_until">Subscription active until %1$s</string>
+</resources>

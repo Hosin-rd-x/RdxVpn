@@ -159,6 +159,8 @@
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_VPN_SERVICE">
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
+                android:value="${rdxSupportsAlwaysOn}" />
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="vpn" />
@@ -172,6 +174,8 @@
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_VPN_SERVICE">
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
+                android:value="${rdxSupportsAlwaysOn}" />
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="vpn" />
@@ -185,6 +189,8 @@
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_VPN_SERVICE">
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
+                android:value="${rdxSupportsAlwaysOn}" />
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="vpn" />
@@ -192,6 +198,20 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".entitlement.LeaseExpiryReceiver"
+            android:exported="false" />
+
+        <!-- Starts the Application migration without waiting for the first manual launch. -->
+        <receiver
+            android:name=".entitlement.BetaUpgradeReceiver"
+            android:enabled="${rdxBetaUpgradeReceiverEnabled}"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".core.Ikev2EventReceiver"
@@ -258,11 +278,27 @@
 
         <service
             android:name=".push.RdxMessagingService"
+            android:enabled="${rdxFirebaseMessagingEnabled}"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- SDK fallback service and broadcast ingress can handle notifications
+             without calling RdxMessagingService.onMessageReceived. -->
+        <service
+            android:name="com.google.firebase.messaging.FirebaseMessagingService"
+            android:enabled="${rdxFirebaseMessagingEnabled}" />
+        <receiver
+            android:name="com.google.firebase.iid.FirebaseInstanceIdReceiver"
+            android:enabled="${rdxFirebaseMessagingEnabled}" />
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="${rdxFirebaseMessagingEnabled}" />
+        <meta-data
+            android:name="firebase_messaging_notification_delegation_enabled"
+            android:value="${rdxFirebaseMessagingEnabled}" />
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"

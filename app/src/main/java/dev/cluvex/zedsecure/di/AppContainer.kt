@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.di
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.content.Context
 import dev.cluvex.zedsecure.BuildConfig
 import dev.cluvex.zedsecure.core.CoreProbe
@@ -17,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import libv2ray.Libv2ray
@@ -26,6 +28,10 @@ class AppContainer(context: Context) {
     val configRepository: ConfigRepository = ConfigRepository(AndroidKeyValueStore(context, "zed_configs"))
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private suspend fun awaitEntitlement(context: Context) {
+        AndroidEntitlement.from(context)?.let { access -> access.state.first { access.allows() } }
+    }
 
     init {
         // Upgraded installs still point the SSTP subscription at the old
@@ -38,8 +44,14 @@ class AppContainer(context: Context) {
         // Best-effort refresh of the remote display markers in the
         // background; the cached copy already loaded, and a failed fetch
         // changes nothing.
-        scope.launch { runCatching { configRepository.refreshMarkers() } }
-        scope.launch { runCatching { configRepository.refreshLayout() } }
+        scope.launch {
+            awaitEntitlement(context)
+            if (AndroidEntitlement.allowed(context)) runCatching { configRepository.refreshMarkers() }
+        }
+        scope.launch {
+            awaitEntitlement(context)
+            if (AndroidEntitlement.allowed(context)) runCatching { configRepository.refreshLayout() }
+        }
 
         AppInfo.versionName = BuildConfig.VERSION_NAME
 
@@ -79,7 +91,13 @@ class AppContainer(context: Context) {
 
         scope.launch {
             runCatching { GeoAssetsRepository(context).seedBundled(BuildConfig.VERSION_CODE.toLong()) }
-            dev.cluvex.zedsecure.data.assets.GeoAutoFetch.start(scope, GeoAssetsRepository(context)) { settingsRepository.settings.value }
+            awaitEntitlement(context)
+            dev.cluvex.zedsecure.data.assets.GeoAutoFetch.start(scope, GeoAssetsRepository(context)) {
+                // Automatic geo downloads are not required while the feature UI is locked.
+                if (AndroidEntitlement.allowed(context)) settingsRepository.settings.value
+                else dev.cluvex.zedsecure.domain.model.AppSettings(blockAds = false,
+                    routingMode = dev.cluvex.zedsecure.domain.model.RoutingMode.Global)
+            }
         }
 
         runCatching {

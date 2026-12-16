@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.core
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.content.Context
 import dev.cluvex.zedsecure.R
 import dev.cluvex.zedsecure.ZedSecureApp
@@ -93,6 +94,7 @@ class StartPlanner(context: Context) {
     fun planActive(allowProxyOnly: Boolean): Plan = plan(configRepository.activeProfile(), allowProxyOnly)
 
     fun plan(profile0: VpnProfile?, allowProxyOnly: Boolean = true): Plan {
+        if (!AndroidEntitlement.allowed(appContext)) return Plan.Failure(AndroidEntitlement.error(appContext))
         AutoSelect.clearPrepared()
         if (profile0 == null) return Plan.Failure(appContext.getString(R.string.select_config_first))
         // 3.8.27 beta: per-device WireGuard (rdxwg://). Register this install's key once,

@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.core
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -275,6 +276,10 @@ class OpenConnectController(
         }
 
         override fun onSetupTun() {
+            if (!AndroidEntitlement.allowed(service)) {
+                cancel()
+                return
+            }
             val ip = getIPInfo()
             if (ip == null) {
                 onDown("OpenConnect: no IP configuration from gateway")

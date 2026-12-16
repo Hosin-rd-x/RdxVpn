@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.core
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.app.NotificationManager
 import android.content.Context
 import android.net.ConnectivityManager
@@ -237,6 +238,7 @@ class SingBoxEngine(
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
 
+        if (!AndroidEntitlement.allowed(service)) throw IOException(AndroidEntitlement.error(service))
         val pfd = builder.establish() ?: throw IOException("the VPN interface could not be established")
         tun?.close()
         tun = pfd

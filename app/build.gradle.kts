@@ -62,6 +62,16 @@ val keystoreProperties = Properties().apply {
     }
 }
 val hasReleaseKeystore = keystorePropertiesFile.exists()
+val versionNameProperty = providers.gradleProperty("zedsecure.versionName").get()
+val subscriptionBetaEnabled = "-beta." in versionNameProperty &&
+    providers.gradleProperty("rdxSubscriptionBetaEnabled").orNull == "true"
+val subscriptionBetaOrigin = if (subscriptionBetaEnabled) {
+    providers.gradleProperty("rdxSubscriptionBetaOrigin").orNull.orEmpty()
+} else ""
+// Restrict characters before interpolating into a BuildConfig Java string literal.
+require(subscriptionBetaOrigin.matches(Regex("[A-Za-z0-9:/._\\[\\]-]*"))) {
+    "rdxSubscriptionBetaOrigin must be an HTTPS origin without credentials, query or fragment"
+}
 
 android {
     namespace = "dev.cluvex.zedsecure"
@@ -75,7 +85,12 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = (project.property("zedsecure.versionCode") as String).toInt()
-        versionName = project.property("zedsecure.versionName") as String
+        versionName = versionNameProperty
+        manifestPlaceholders["rdxSupportsAlwaysOn"] = (!subscriptionBetaEnabled).toString()
+        manifestPlaceholders["rdxFirebaseMessagingEnabled"] = (!subscriptionBetaEnabled).toString()
+        manifestPlaceholders["rdxBetaUpgradeReceiverEnabled"] = subscriptionBetaEnabled.toString()
+        buildConfigField("boolean", "SUBSCRIPTION_BETA_ENABLED", subscriptionBetaEnabled.toString())
+        buildConfigField("String", "SUBSCRIPTION_BETA_ORIGIN", "\"$subscriptionBetaOrigin\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

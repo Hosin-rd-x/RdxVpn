@@ -626,6 +626,7 @@
     <string name="masterdns_stalled">زمان تمام شد و تست ریزالورها هنوز ادامه داشت (%1$d از %2$d بررسی شد، %3$d قابل‌استفاده). فهرست ریزالورها را کوتاه‌تر کنید یا استخر DNS را روشن کنید.</string>
     <string name="ikev2_requires_ipsec">این دستگاه از VPN نوع IKEv2/IPsec پشتیبانی نمی‌کند</string>
     <string name="ikev2_vpn_manager_unavailable">سرویس VPN سیستم در دسترس نیست</string>
+    <string name="ikev2_subscription_beta_unavailable">IKEv2 در بتای اشتراک موقتاً غیرفعال است، چون اندروید می‌تواند اتصال را پس از بسته‌شدن برنامه برقرار نگه دارد. در این بتا از پروتکل VPN دیگری استفاده کنید.</string>
     <string name="ikev2_cert_unavailable">گواهی کلاینت انتخاب‌شده خوانده نشد. دوباره در پروفایل انتخابش کنید.</string>
     <string name="ikev2_cert_not_exportable">کلید خصوصی این گواهی سخت‌افزاری است و برای IKEv2 قابل استفاده نیست. گواهی نرم‌افزاری نصب کنید.</string>
     <string name="ikev2_ca_invalid">گواهی CA خوانده نشد. دوباره واردش کنید یا پاکش کنید تا از مخزن سیستم استفاده شود.</string>
@@ -695,4 +696,16 @@
     <string name="widget_download">دانلود</string>
     <string name="widget_upload">آپلود</string>
     <string name="widget_toggle_label">کلید ⁦RDX VPN™⁩</string>
-    <string name="widget_toggle_description">با یک لمس وصل یا قطع کنید.</string></resources>
+    <string name="widget_toggle_description">با یک لمس وصل یا قطع کنید.</string>    <string name="entitlement_title">اشتراک</string>
+    <string name="entitlement_intro">با اولین فعال‌سازی، ۲۴ ساعت رایگان استفاده کنید. پس از آن، برای استفاده از همهٔ امکانات کد اشتراک را وارد کنید.</string>
+    <string name="entitlement_renew">برای فعال‌سازی یا تمدید اشتراک، کد ۳۲ کاراکتری را وارد کنید.</string>
+    <string name="entitlement_code">کد اشتراک</string>
+    <string name="entitlement_redeem">فعال‌سازی کد</string>
+    <string name="entitlement_retry">بررسی دسترسی</string>
+    <string name="entitlement_busy">در حال بررسی دسترسی…</string>
+    <string name="entitlement_unavailable">سرویس اشتراک در دسترس نیست. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.</string>
+    <string name="entitlement_trial_used">مهلت رایگان این دستگاه قبلاً استفاده شده است.</string>
+    <string name="entitlement_code_rejected">کد نامعتبر است، منقضی شده یا قبلاً استفاده شده است.</string>
+    <string name="entitlement_required">اشتراک لازم است. برای بررسی دسترسی یا وارد کردن کد، برنامه را باز کنید.</string>
+    <string name="entitlement_active_until">اشتراک تا %1$s فعال است.</string>
+</resources>

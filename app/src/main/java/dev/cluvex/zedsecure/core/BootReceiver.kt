@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.core
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,7 @@ import dev.cluvex.zedsecure.domain.model.RunMode
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (!AndroidEntitlement.allowed(context)) return
         val container = (context.applicationContext as ZedSecureApp).container
         val settings = container.settingsRepository.settings.value
         SubscriptionUpdateScheduler.sync(context, settings, container.configRepository.subscriptions.value)

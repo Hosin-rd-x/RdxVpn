@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.core
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,6 +19,7 @@ import android.os.Build
 import android.security.KeyChain
 import dev.cluvex.zedsecure.core.AppLog as Log
 import androidx.annotation.RequiresApi
+import dev.cluvex.zedsecure.BuildConfig
 import dev.cluvex.zedsecure.R
 import dev.cluvex.zedsecure.core.LogBus
 import dev.cluvex.zedsecure.domain.config.Ikev2Auth
@@ -46,6 +48,8 @@ object Ikev2Controller {
 
     @Volatile
     private var activeRemark: String? = null
+    private val platformLock = Any()
+    private var entitlementWatch: Job? = null
 
     val isActive: Boolean get() = activeRemark != null
 
@@ -58,11 +62,14 @@ object Ikev2Controller {
     @RequiresApi(Build.VERSION_CODES.R)
     @Throws(Ikev2Exception::class)
     fun provision(context: Context, profile: Ikev2Profile): Intent? {
+        // A platform session can outlive this app; there is no local hard-cutoff API.
+        if (BuildConfig.SUBSCRIPTION_BETA_ENABLED) throw Ikev2Exception(R.string.ikev2_subscription_beta_unavailable)
         check(Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !isMainThread()) {
             "Ikev2Controller.provision must run off the main thread (KeyChain is @WorkerThread)"
         }
         val vpnManager = context.getSystemService(android.net.VpnManager::class.java)
             ?: throw Ikev2Exception(R.string.ikev2_vpn_manager_unavailable)
+        if (!AndroidEntitlement.allowed(context)) throw Ikev2Exception(R.string.entitlement_required)
         val materials = materials(context, profile)
         val secretMissing = when (materials.auth) {
             Ikev2Auth.EAP_MSCHAPV2 -> profile.password.isNotBlank() && profile.plainPassword().isEmpty()
@@ -73,7 +80,7 @@ object Ikev2Controller {
 
         buildAdvanced(profile, materials)?.let { advanced ->
             try {
-                return provisionOne(vpnManager, advanced, "advanced")
+                return provisionOne(context, vpnManager, advanced, "advanced")
             } catch (e: SecurityException) {
                 throw Ikev2Exception(R.string.ikev2_blocked_by_always_on, e)
             } catch (e: Exception) {
@@ -83,18 +90,23 @@ object Ikev2Controller {
 
         val simple = buildSimple(profile, materials)
         return try {
-            provisionOne(vpnManager, simple, "simple")
+            provisionOne(context, vpnManager, simple, "simple")
         } catch (e: SecurityException) {
             throw Ikev2Exception(R.string.ikev2_blocked_by_always_on, e)
         }
     }
 
     private fun provisionOne(
+        context: Context,
         vpnManager: android.net.VpnManager,
         built: Ikev2VpnProfile,
         label: String,
     ): Intent? {
-        val consent = vpnManager.provisionVpnProfile(built)
+        val consent = synchronized(platformLock) {
+            if (!AndroidEntitlement.allowed(context)) throw Ikev2Exception(R.string.entitlement_required)
+            observeEntitlement(context)
+            vpnManager.provisionVpnProfile(built)
+        }
         note("provisioned ($label); consent " + if (consent != null) "required" else "already granted")
         return consent
     }
@@ -110,20 +122,31 @@ object Ikev2Controller {
 
     @RequiresApi(Build.VERSION_CODES.R)
     fun startProvisioned(context: Context, remark: String) {
+        if (BuildConfig.SUBSCRIPTION_BETA_ENABLED) {
+            stop(context)
+            VpnManager.onError(context.getString(R.string.ikev2_subscription_beta_unavailable))
+            return
+        }
         val vpnManager = context.getSystemService(android.net.VpnManager::class.java) ?: run {
             VpnManager.onError(context.getString(R.string.ikev2_vpn_manager_unavailable)); return
         }
-        activeRemark = remark
-        // 3.8.27-beta.5: claim the kind before the platform starts, so the
-        // previous engine's late stop sees an IKEv2 session and leaves it.
-        VpnManager.setActiveKind(VpnManager.KIND_IKEV2)
-        note("starting provisioned session for $remark")
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                vpnManager.startProvisionedVpnProfileSession()
-            } else {
-                @Suppress("DEPRECATION")
-                vpnManager.startProvisionedVpnProfile()
+            synchronized(platformLock) {
+                if (!AndroidEntitlement.allowed(context)) {
+                    stop(context)
+                    return
+                }
+                observeEntitlement(context)
+                // Claim before platform start, so late teardown from the previous engine can't clear it.
+                activeRemark = remark
+                VpnManager.setActiveKind(VpnManager.KIND_IKEV2)
+                note("starting provisioned session for $remark")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    vpnManager.startProvisionedVpnProfileSession()
+                } else {
+                    @Suppress("DEPRECATION")
+                    vpnManager.startProvisionedVpnProfile()
+                }
             }
         } catch (e: SecurityException) {
             fail(context, context.getString(R.string.ikev2_blocked_by_always_on), e)
@@ -133,19 +156,20 @@ object Ikev2Controller {
             return
         }
 
-        VpnManager.setActiveKind(VpnManager.KIND_IKEV2)
-        awaitConnected(context, remark)
+        if (AndroidEntitlement.allowed(context)) awaitConnected(context, remark)
     }
 
     private fun awaitConnected(context: Context, remark: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            VpnManager.onConnected(remark).also { startMetrics() }
+            if (activeRemark == remark && AndroidEntitlement.allowed(context)) {
+                VpnManager.onConnected(remark).also { startMetrics() }
+            }
             return
         }
         val deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS
         var lastLogged: Int? = -99
         while (System.currentTimeMillis() < deadline) {
-            if (activeRemark == null) return
+            if (activeRemark != remark || !AndroidEntitlement.allowed(context)) return
             val st = currentState(context)
             // 3.8.27-beta.2: every state change goes to the shared log, so a
             // stuck handshake is visible in an uploaded log (it was silent).
@@ -234,7 +258,15 @@ object Ikev2Controller {
     private val metricsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var metricsJob: Job? = null
 
-    fun stop(context: Context) {
+    private fun observeEntitlement(context: Context) {
+        if (entitlementWatch?.isActive == true) return
+        val app = context.applicationContext
+        entitlementWatch = AndroidEntitlement.from(app)?.observeLoss(metricsScope) { stop(app) }
+    }
+
+    fun stop(context: Context): Unit = synchronized(platformLock) {
+        entitlementWatch?.cancel()
+        entitlementWatch = null
         stopMetrics()
         activeRemark = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -254,6 +286,10 @@ object Ikev2Controller {
     }
 
     fun onPlatformEvent(context: Context, state: Int?, reason: String?) {
+        if (BuildConfig.SUBSCRIPTION_BETA_ENABLED || !AndroidEntitlement.allowed(context)) {
+            stop(context)
+            return
+        }
         val remark = activeRemark ?: return
         when {
             reason != null -> fail(context, reason, null)
@@ -266,6 +302,10 @@ object Ikev2Controller {
     }
 
     fun resync(context: Context): Boolean {
+        if (BuildConfig.SUBSCRIPTION_BETA_ENABLED || !AndroidEntitlement.allowed(context)) {
+            stop(context)
+            return false
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return isActive
         val state = currentState(context) ?: return isActive
         val up = state == VpnProfileState.STATE_CONNECTED || state == VpnProfileState.STATE_CONNECTING

@@ -89,6 +89,7 @@ fun MainScaffold(
     onAetherAuto: (suspend (onProgress: (String) -> Unit) -> Result<dev.cluvex.zedsecure.domain.config.AetherProfile>)? = null,
     onAetherScan: (suspend (args: List<String>, onProgress: (String) -> Unit) -> Result<dev.cluvex.zedsecure.domain.config.AetherScanResult>)? = null,
     onAetherConnect: (() -> Unit)? = null,
+    subscriptionSettingsItem: (@Composable () -> Unit)? = null,
 ) {
     val platform = dev.cluvex.zedsecure.ui.platform.LocalPlatform.current
     var current by rememberSaveable { mutableStateOf(TopDestination.Home) }
@@ -382,6 +383,7 @@ fun MainScaffold(
                     contentPadding = innerPadding,
                     onUpdate = onUpdateSettings,
                     onLanguage = onLanguage,
+                    subscriptionSettingsItem = subscriptionSettingsItem,
                     initialPage = pendingSettingsPage,
                     onDeepLinkBack = deepLinkOrigin?.let { origin ->
                         {

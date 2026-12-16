@@ -3,6 +3,10 @@ name: android-release
 on:
   workflow_dispatch:
     inputs:
+      subscription_beta_origin:
+        description: "Isolated HTTPS API origin for a testable subscription APK; empty builds a locked APK"
+        type: string
+        default: ''
       signing_key:
         description: "compatible = previous selection, always require the stable signer"
         type: choice
@@ -38,6 +42,11 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v5
+
+      - name: Reject publication from subscription beta
+        env:
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
+        run: test "$PUBLISH_RELEASE" = false
 
       - name: Validate beta identity
         id: v
@@ -96,8 +105,13 @@ jobs:
           { echo "storeFile=release.keystore"; echo "storePassword=$STORE_PW"
             echo "keyPassword=$KEY_PW"; echo "keyAlias=$ALIAS"; } > keystore.properties
 
+      - name: Test subscription backend and bot
+        run: python3 -m unittest discover -s subscription_beta/tests -q
+
       - name: All release unit tests
-        run: ./gradlew --warning-mode all :app:testReleaseUnitTest -PrdxArm64Only=true
+        env:
+          SUBSCRIPTION_ORIGIN: ${{ inputs.subscription_beta_origin }}
+        run: ./gradlew --warning-mode all :app:testReleaseUnitTest -PrdxArm64Only=true "-PrdxSubscriptionBetaOrigin=$SUBSCRIPTION_ORIGIN"
 
       - name: Keep the unit test reports
         if: always()
@@ -105,7 +119,9 @@ jobs:
         with: { name: unit-test-results, path: app/build/test-results/testReleaseUnitTest/*.xml, retention-days: 14, if-no-files-found: error }
 
       - name: Build arm64 only
-        run: ./gradlew --warning-mode all :app:assembleRelease -PrdxArm64Only=true
+        env:
+          SUBSCRIPTION_ORIGIN: ${{ inputs.subscription_beta_origin }}
+        run: ./gradlew --warning-mode all :app:assembleRelease -PrdxArm64Only=true "-PrdxSubscriptionBetaOrigin=$SUBSCRIPTION_ORIGIN"
 
       - name: Verify package, version, ABI, upgrade and signer
         env:

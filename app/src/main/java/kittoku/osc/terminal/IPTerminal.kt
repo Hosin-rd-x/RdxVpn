@@ -1,5 +1,6 @@
 package kittoku.osc.terminal
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.os.ParcelFileDescriptor
 import dev.cluvex.zedsecure.core.SstpTraffic
 import kittoku.osc.ControlMessage
@@ -81,6 +82,7 @@ internal class IPTerminal(private val bridge: SharedBridge) {
         bridge.builder.setMtu(bridge.PPP_MTU)
         bridge.builder.setBlocking(true)
 
+        if (!AndroidEntitlement.allowed(bridge.service)) return
         fd = bridge.builder.establish()!!.also {
             inputStream = FileInputStream(it.fileDescriptor)
             outputStream = FileOutputStream(it.fileDescriptor)

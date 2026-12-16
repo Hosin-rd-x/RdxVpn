@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure.core
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.content.Context
 import android.content.Intent
 import dev.cluvex.zedsecure.R
@@ -31,6 +32,7 @@ object SstpBridge {
 
     /** Writes the profile (seeding every engine default) and asks to connect. */
     fun start(context: Context, profile: SstpProfile) {
+        if (!AndroidEntitlement.allowed(context)) return
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(DEFAULT_PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -76,7 +78,7 @@ object SstpBridge {
             var seenDown = 0L
             var seenUp = 0L
 
-            while (true) {
+            while (AndroidEntitlement.allowed(context)) {
                 val status = status(context)
 
                 if (!up && status.isNotBlank()) {

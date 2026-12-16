@@ -1,5 +1,6 @@
 package dev.cluvex.zedsecure
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -15,6 +16,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import dev.cluvex.zedsecure.entitlement.EntitlementPaywall
+import kotlinx.coroutines.Job
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -239,12 +245,18 @@ class MainActivity : ComponentActivity() {
         LocaleManager.reassert(SettingsRepository.readLanguageTag(this))
     }
 
+    private val entitlement get() = (application as ZedSecureApp).entitlement
     private var lastSubscriptionRefreshAt = 0L
+    private var subscriptionRefresh: Job? = null
+    private var notificationPermissionChecked = false
 
     override fun onResume() {
         super.onResume()
-        runCatching { dev.cluvex.zedsecure.core.Ikev2Controller.resync(this) }
-        refreshSubscriptionsOnOpen()
+        entitlement?.resume()
+        if (AndroidEntitlement.allowed(this)) {
+            runCatching { dev.cluvex.zedsecure.core.Ikev2Controller.resync(this) }
+            refreshSubscriptionsOnOpen()
+        }
     }
 
     /**
@@ -253,13 +265,15 @@ class MainActivity : ComponentActivity() {
      * first ping, so failures are dropped once instead of on every launch.
      */
     private fun refreshSubscriptionsOnOpen() {
+        if (!AndroidEntitlement.allowed(this)) return
         val now = System.currentTimeMillis()
         if (now - lastSubscriptionRefreshAt < 60_000L) return
         lastSubscriptionRefreshAt = now
         val container = (application as ZedSecureApp).container
-        lifecycleScope.launch {
+        subscriptionRefresh = lifecycleScope.launch {
             val repo = container.configRepository
             runCatching { repo.updateAllSubscriptions() }
+            if (!AndroidEntitlement.allowed(this@MainActivity)) return@launch
             val settings = container.settingsRepository.settings.value
             if (!settings.autoTestAfterUpdate) return@launch
             val untested = repo.profiles.value.filter { it.lastPingMs == null && !it.isLocked }
@@ -317,6 +331,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (!AndroidEntitlement.allowed(this)) {
+            // Require another explicit tap/share once unlocked; never queue a connection.
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         if (!handleDeepLink(intent)) handleIncomingFile(intent)
         handleConnectRequest(intent)
     }
@@ -369,6 +388,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun offerLockedConfig(uri: Uri) {
+        if (!AndroidEntitlement.allowed(this)) return
         val bytes = readIncomingBytes(uri)
         if (bytes == null) {
             toast(getString(R.string.zsx_invalid))
@@ -407,6 +427,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         lifecycleScope.launch(Dispatchers.Default) {
+            if (!AndroidEntitlement.allowed(this@MainActivity)) return@launch
             val message = runCatching {
                 configRepository.importPasted(text).fold(
                     onSuccess = { r ->
@@ -429,12 +450,15 @@ class MainActivity : ComponentActivity() {
         dev.cluvex.zedsecure.core.CertImportAndroid.installer = ::installCredential
         dev.cluvex.zedsecure.core.CertImportAndroid.install()
         dev.cluvex.zedsecure.foxy.FoxyImportAndroid.install(this)
-        maybeRequestNotificationPermission()
-
-        if (savedInstanceState == null) {
-            if (!handleDeepLink(intent)) handleIncomingFile(intent)
+        if (AndroidEntitlement.allowed(this)) {
+            maybeRequestNotificationPermission()
+            if (savedInstanceState == null) {
+                if (!handleDeepLink(intent)) handleIncomingFile(intent)
+            }
+            handleConnectRequest(intent)
+        } else {
+            setIntent(Intent(this, MainActivity::class.java))
         }
-        handleConnectRequest(intent)
         val repo = (application as ZedSecureApp).container.settingsRepository
         enableEdgeToEdge()
         setContent {
@@ -460,6 +484,39 @@ class MainActivity : ComponentActivity() {
                 font = settings.uiFont,
                 uiScale = settings.uiScale,
             ) {
+                val guard = entitlement
+                var renewal by remember { mutableStateOf(false) }
+                if (guard != null) {
+                    val access by guard.state.collectAsStateWithLifecycle()
+                    val allowed = access.lease != null && guard.allows()
+                    LaunchedEffect(allowed) {
+                        if (allowed) {
+                            if (!notificationPermissionChecked) maybeRequestNotificationPermission()
+                            refreshSubscriptionsOnOpen()
+                        } else {
+                            renewal = false
+                            subscriptionRefresh?.cancel()
+                            pendingStart = null
+                            pendingFoxyRemark = null
+                            pendingSstp = null
+                            pendingSstpRemark = null
+                            pendingIkev2Remark = null
+                        }
+                    }
+                    if (!allowed) {
+                        EntitlementPaywall(guard, access, langTag)
+                        return@ZedSecureTheme
+                    }
+                    if (renewal) EntitlementPaywall(guard, access, langTag, onDismiss = { renewal = false })
+                }
+                val subscriptionSettingsItem: (@androidx.compose.runtime.Composable () -> Unit)? =
+                    if (guard == null) null else {
+                        {
+                            androidx.compose.material3.TextButton(onClick = { renewal = true }) {
+                                androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.entitlement_title))
+                            }
+                        }
+                    }
                 CompositionLocalProvider(LocalPlatform provides androidPlatform) {
                     MainScaffold(
                         settings = settings,
@@ -467,6 +524,7 @@ class MainActivity : ComponentActivity() {
                         onToggleConnection = ::toggleConnection,
                         onActiveServerChanged = ::switchActiveServer,
                         onImportZsx = ::importZsx,
+                        subscriptionSettingsItem = subscriptionSettingsItem,
                         onUpdateSettings = repo::update,
                         onLanguage = { lang ->
                             repo.update { it.copy(language = lang) }
@@ -474,10 +532,12 @@ class MainActivity : ComponentActivity() {
                         },
                         appVersion = dev.cluvex.zedsecure.BuildConfig.VERSION_NAME,
                         onAetherAuto = { onProgress ->
-                            AetherAutoConfig.runAuto(applicationContext, onProgress)
+                            if (AndroidEntitlement.allowed(this)) AetherAutoConfig.runAuto(applicationContext, onProgress)
+                            else Result.failure(IllegalStateException(AndroidEntitlement.error(this)))
                         },
                         onAetherScan = { args, onProgress ->
-                            AetherAutoConfig.scanEndpoint(applicationContext, args, onProgress)
+                            if (AndroidEntitlement.allowed(this)) AetherAutoConfig.scanEndpoint(applicationContext, args, onProgress)
+                            else Result.failure(IllegalStateException(AndroidEntitlement.error(this)))
                         },
                         onAetherConnect = {
                             // Only start when idle: when a tunnel is already
@@ -539,7 +599,7 @@ class MainActivity : ComponentActivity() {
             AndroidVpn.stop(this)
             return
         }
-        if (planning) return
+        if (!AndroidEntitlement.allowed(this) || planning) return
         val profile = configRepository.activeProfile()
         if (profile == null) {
             toast(getString(R.string.select_config_first))
@@ -552,6 +612,7 @@ class MainActivity : ComponentActivity() {
             } finally {
                 planning = false
             }
+            if (!AndroidEntitlement.allowed(this@MainActivity)) return@launch
             when (plan) {
                 is StartPlanner.Plan.Ikev2 -> startIkev2(plan.remark, plan.profile)
                 is StartPlanner.Plan.Foxy -> startFoxy(plan.remark)
@@ -602,17 +663,24 @@ class MainActivity : ComponentActivity() {
         remark: String,
         profile: dev.cluvex.zedsecure.domain.config.SstpProfile,
     ) {
+        if (!AndroidEntitlement.allowed(this)) return
         VpnManager.onStarting(remark)
         dev.cluvex.zedsecure.core.SstpBridge.start(this, profile)
         dev.cluvex.zedsecure.core.SstpBridge.watch(lifecycleScope, this, remark)
     }
 
     private fun launchFoxy(remark: String) {
+        if (!AndroidEntitlement.allowed(this)) return
         VpnManager.onStarting(remark)
         dev.cluvex.zedsecure.foxy.vpn.FoxyVpnService.start(this, remark)
     }
 
     private fun startIkev2(remark: String, ikev2: dev.cluvex.zedsecure.domain.config.Ikev2Profile) {
+        if (!AndroidEntitlement.allowed(this)) return
+        if (BuildConfig.SUBSCRIPTION_BETA_ENABLED) {
+            toast(getString(R.string.ikev2_subscription_beta_unavailable))
+            return
+        }
         val controller = dev.cluvex.zedsecure.core.Ikev2Controller
         if (!controller.isSupportedSdk) {
             toast(getString(R.string.ikev2_requires_android11))
@@ -649,6 +717,7 @@ class MainActivity : ComponentActivity() {
             }
             if (consent != null) {
                 withContext(Dispatchers.Main) {
+                    if (!AndroidEntitlement.allowed(this@MainActivity)) return@withContext
                     pendingIkev2Remark = remark
                     ikev2ConsentLauncher.launch(consent)
                 }
@@ -659,6 +728,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun maybeRequestNotificationPermission() {
+        notificationPermissionChecked = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED

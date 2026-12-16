@@ -1,5 +1,7 @@
 package kittoku.osc.service
 
+import dev.cluvex.zedsecure.entitlement.AndroidEntitlement
+import dev.cluvex.zedsecure.core.VpnManager
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -94,9 +96,21 @@ internal class SstpVpnService : VpnService() {
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     }
 
+    private var entitlementWatch: Job? = null
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         return when (intent?.action) {
             ACTION_VPN_CONNECT -> {
+                if (!AndroidEntitlement.allowed(this)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                if (entitlementWatch?.isActive != true) {
+                    entitlementWatch = AndroidEntitlement.from(this)?.observeLoss(scope) {
+                        VpnManager.onDisconnectedFor({ it == VpnManager.KIND_SSTP })
+                        stopSelf()
+                    }
+                }
                 controller?.kill(false, null)
 
                 beForegrounded()
@@ -111,7 +125,7 @@ internal class SstpVpnService : VpnService() {
 
                 setRootState(true)
 
-                START_STICKY
+                if (dev.cluvex.zedsecure.BuildConfig.SUBSCRIPTION_BETA_ENABLED) START_NOT_STICKY else START_STICKY
             }
 
             else -> {
@@ -136,6 +150,7 @@ internal class SstpVpnService : VpnService() {
     }
 
     private fun initializeClient() {
+        if (!AndroidEntitlement.allowed(this)) { stopSelf(); return }
         controller = Controller(SharedBridge(this)).also {
             it.launchJobMain()
         }

@@ -103,6 +103,7 @@ fun SettingsScreen(
     onReplayTour: (() -> Unit)? = null,
 
     onOpenVault: (() -> Unit)? = null,
+    subscriptionSettingsItem: (@Composable () -> Unit)? = null,
 
     mtuHint: dev.cluvex.zedsecure.data.net.MtuServerHint? = null,
 ) {
@@ -182,6 +183,7 @@ fun SettingsScreen(
                     modifier = modifier,
                     onOpen = { page = it },
                     onAbout = { showAbout = true },
+                    subscriptionSettingsItem = subscriptionSettingsItem,
                     onReplayTour = onReplayTour,
                     onUpdate = onUpdate,
                 )
@@ -263,6 +265,7 @@ private fun RootPage(
     modifier: Modifier,
     onOpen: (SettingsPage) -> Unit,
     onAbout: () -> Unit,
+    subscriptionSettingsItem: (@Composable () -> Unit)?,
     onReplayTour: (() -> Unit)?,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
 ) {
@@ -283,6 +286,7 @@ private fun RootPage(
             tagline = stringResource(Res.string.settings_hero_tagline),
             reduceMotion = settings.reduceMotion,
         )
+        subscriptionSettingsItem?.invoke()
 
         SettingsGroup(
             stringResource(Res.string.settings_group_personal),
