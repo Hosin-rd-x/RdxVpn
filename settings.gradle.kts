@@ -26,11 +26,9 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        // Avoid Maven Central 429s on the large Robolectric runtime in CI.
+        // Shared GitHub runners can hit Maven Central's request limit.
         if (System.getenv("GITHUB_ACTIONS") == "true") {
-            maven("https://maven-central.storage-download.googleapis.com/maven2/") {
-                content { includeModule("org.robolectric", "nativeruntime-dist-compat") }
-            }
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
         }
         mavenCentral()
 
