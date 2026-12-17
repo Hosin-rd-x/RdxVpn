@@ -317,8 +317,10 @@ class AndroidPlatform(
     }
 
     override val installedVersionCode: Int get() = BuildConfig.VERSION_CODE
+    override val supportsAppUpdates: Boolean get() = !BuildConfig.SUBSCRIPTION_BETA_ENABLED
 
     override fun startUpdate(info: UpdateInfo) {
+        if (!supportsAppUpdates) return
         val url = info.downloadUrl
         if (distribution == Distribution.GitHub && info.isApk && url != null) {
             BetaInstaller.start(context, url, info.versionName, info.versionCode, info.sha256)

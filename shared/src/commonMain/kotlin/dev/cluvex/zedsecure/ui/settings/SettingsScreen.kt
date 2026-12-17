@@ -419,23 +419,25 @@ private fun RootPage(
             modifier = Modifier.tourTargetInPage(TourTargets.SETTINGS_ABOUT),
         ) {
             val fromPlay = platform.distribution == Distribution.PlayStore
-            val updateAvailable = settings.pendingUpdateVersion.isNotBlank()
-            SettingsMenuRow(
-                stringResource(
-                    if (updateAvailable) Res.string.update_pending_title else Res.string.update_check_title,
-                ),
-                when {
-                    checking -> stringResource(Res.string.update_checking)
-                    fromPlay -> stringResource(Res.string.update_check_summary)
-                    else -> stringResource(Res.string.update_check_summary_github)
-                },
-                art = SettingsArts.Update,
-                trailing = if (checking) {
-                    { SettingsBusyIndicator() }
-                } else {
-                    null
-                },
-            ) { if (!checking) { checking = true; checkTrigger++ } }
+            if (platform.supportsAppUpdates) {
+                val updateAvailable = settings.pendingUpdateVersion.isNotBlank()
+                SettingsMenuRow(
+                    stringResource(
+                        if (updateAvailable) Res.string.update_pending_title else Res.string.update_check_title,
+                    ),
+                    when {
+                        checking -> stringResource(Res.string.update_checking)
+                        fromPlay -> stringResource(Res.string.update_check_summary)
+                        else -> stringResource(Res.string.update_check_summary_github)
+                    },
+                    art = SettingsArts.Update,
+                    trailing = if (checking) {
+                        { SettingsBusyIndicator() }
+                    } else {
+                        null
+                    },
+                ) { if (!checking) { checking = true; checkTrigger++ } }
+            }
             SettingsMenuRow(
                 stringResource(if (fromPlay) Res.string.rate_title else Res.string.rate_title_github),
                 stringResource(if (fromPlay) Res.string.rate_summary else Res.string.rate_summary_github),

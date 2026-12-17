@@ -95,6 +95,7 @@ interface Platform {
     fun openBatteryOptimizationSettings() {}
 
     val distribution: Distribution get() = Distribution.GitHub
+    val supportsAppUpdates: Boolean get() = true
 
     val deviceAbis: List<String> get() = emptyList()
 

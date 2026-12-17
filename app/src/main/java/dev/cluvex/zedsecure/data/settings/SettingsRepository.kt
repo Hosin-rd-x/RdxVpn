@@ -2,6 +2,7 @@ package dev.cluvex.zedsecure.data.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.cluvex.zedsecure.BuildConfig
 import dev.cluvex.zedsecure.domain.model.AppDesign
 import dev.cluvex.zedsecure.domain.model.AppLanguage
 import dev.cluvex.zedsecure.domain.model.AppSettings
@@ -45,7 +46,8 @@ class SettingsRepository(context: Context) {
         if (!prefs.contains("rdx_defaults_v3")) {
             prefs.edit()
                 .putBoolean("auto_sub", true)
-                .putBoolean("auto_connect_boot", true)
+                // Android permits only one active VPN; the side-by-side beta must opt in.
+                .putBoolean("auto_connect_boot", !BuildConfig.SUBSCRIPTION_BETA_ENABLED)
                 .putBoolean("rdx_defaults_v3", true)
                 .apply()
         }
@@ -252,7 +254,7 @@ class SettingsRepository(context: Context) {
                 ?.split(',')?.map { it.trim().uppercase() }?.filter { it.length == 2 }
                 ?: d.autoSelectExcludedCountries,
 
-            autoConnectOnBoot = prefs.getBoolean("auto_connect_boot", d.autoConnectOnBoot),
+            autoConnectOnBoot = prefs.getBoolean("auto_connect_boot", d.autoConnectOnBoot && !BuildConfig.SUBSCRIPTION_BETA_ENABLED),
             delayTestUrl = prefs.str("delay_url", d.delayTestUrl),
             realPingConcurrency = prefs.getInt("real_ping_concurrency", d.realPingConcurrency),
             ipApiUrl = prefs.str("ip_api", d.ipApiUrl),

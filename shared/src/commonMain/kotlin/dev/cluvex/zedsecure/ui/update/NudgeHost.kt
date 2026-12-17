@@ -68,6 +68,7 @@ fun NudgeHost(
     // timestamp below cannot restart the effect in a loop. One
     // unauthenticated GitHub API call per launch is far below the 60/hour limit.
     LaunchedEffect(Unit) {
+        if (!platform.supportsAppUpdates) return@LaunchedEffect
         val now = currentTimeMillis()
         onUpdateSettings { it.copy(lastUpdateCheckMs = now) }
         val socks = if (VpnManager.status.value.state == ConnectionState.Connected) {
@@ -252,6 +253,7 @@ fun ManualUpdateCheckHost(
     val failed = stringResource(Res.string.update_check_failed)
 
     LaunchedEffect(trigger) {
+        if (!platform.supportsAppUpdates) return@LaunchedEffect
         if (trigger == 0) return@LaunchedEffect
         val socks = if (VpnManager.status.value.state == ConnectionState.Connected) {
             VpnManager.activeSocksPort

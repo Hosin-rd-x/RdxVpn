@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.google.services)
+    alias(libs.plugins.google.services) apply false
 }
 
 // --- FoxyVPN engine: hev-socks5-tunnel native build (fetched at build time) ---
@@ -65,6 +65,9 @@ val hasReleaseKeystore = keystorePropertiesFile.exists()
 val versionNameProperty = providers.gradleProperty("zedsecure.versionName").get()
 val subscriptionBetaEnabled = "-beta." in versionNameProperty &&
     providers.gradleProperty("rdxSubscriptionBetaEnabled").orNull == "true"
+// The subscription package has no Firebase client. Keep the normal build's
+// Google Services generation intact; the beta manifest also removes auto-init.
+if (!subscriptionBetaEnabled) apply(plugin = libs.plugins.google.services.get().pluginId)
 val subscriptionBetaOrigin = if (subscriptionBetaEnabled) {
     providers.gradleProperty("rdxSubscriptionBetaOrigin").orNull.orEmpty()
 } else ""
@@ -81,7 +84,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.rdx.vpn"
+        applicationId = if (subscriptionBetaEnabled) "com.rdx.vpn.beta" else "com.rdx.vpn"
         minSdk = 24
         targetSdk = 36
         versionCode = (project.property("zedsecure.versionCode") as String).toInt()
@@ -142,6 +145,15 @@ android {
     sourceSets.getByName("main").assets.directories.add(
         rootProject.file("shared/build/composeResForAndroid").path,
     )
+    if (subscriptionBetaEnabled) {
+        // Build-type manifests overlay the common manifest without changing the Kotlin namespace.
+        for (buildType in listOf("debug", "release")) {
+            sourceSets.getByName(buildType).apply {
+                manifest.srcFile("src/subscriptionBeta/AndroidManifest.xml")
+                res.srcDir("src/subscriptionBeta/res")
+            }
+        }
+    }
 
     val buildingBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
     splits {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RDX VPN Beta</string>
+    <string name="tile_label">RDX VPN Beta</string>
+    <string name="widget_toggle_label">RDX VPN Beta toggle</string>
+</resources>

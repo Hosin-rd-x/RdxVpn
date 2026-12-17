@@ -13,7 +13,7 @@ on:
         default: compatible
         options: [play, upload, compatible]
       publish_release:
-        description: "Create the GitHub release (false = artifact only, for testing before publish)"
+        description: "Artifact only: must be false for the subscription beta"
         type: choice
         default: 'false'
         options: ['true', 'false']
@@ -27,10 +27,10 @@ on:
         default: 'false'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: rdx-android-beta-publish
+  group: rdx-android-subscription-beta-artifact
   cancel-in-progress: false
 
 jobs:
@@ -108,6 +108,17 @@ jobs:
       - name: Test subscription backend and bot
         run: python3 -m unittest discover -s subscription_beta/tests -q
 
+      - name: Verify merged manifests can coexist
+        env:
+          SUBSCRIPTION_ORIGIN: ${{ inputs.subscription_beta_origin }}
+        run: |
+          set -euo pipefail
+          manifest=app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+          ./gradlew :app:processReleaseMainManifest -PrdxArm64Only=true -Pzedsecure.versionName=3.8.27 -Pzedsecure.versionCode=95
+          cp "$manifest" "$RUNNER_TEMP/stable-manifest.xml"
+          ./gradlew :app:processReleaseMainManifest -PrdxArm64Only=true "-PrdxSubscriptionBetaOrigin=$SUBSCRIPTION_ORIGIN"
+          python3 tools/check_android_coexist.py --beta "$manifest" --stable "$RUNNER_TEMP/stable-manifest.xml"
+
       - name: All release unit tests
         env:
           SUBSCRIPTION_ORIGIN: ${{ inputs.subscription_beta_origin }}
@@ -123,7 +134,7 @@ jobs:
           SUBSCRIPTION_ORIGIN: ${{ inputs.subscription_beta_origin }}
         run: ./gradlew --warning-mode all :app:assembleRelease -PrdxArm64Only=true "-PrdxSubscriptionBetaOrigin=$SUBSCRIPTION_ORIGIN"
 
-      - name: Verify package, version, ABI, upgrade and signer
+      - name: Verify beta package, version, launcher labels, ABI and signer
         env:
           V: ${{ steps.v.outputs.name }}
           CODE: ${{ steps.v.outputs.code }}
@@ -165,7 +176,10 @@ jobs:
           echo 'Signer matches stable'
           "$BT/aapt2" dump badging "$apk" > badging.txt
           grep -E '^(package:|native-code:)' badging.txt
-          grep '^package:' badging.txt | grep -F "name='com.rdx.vpn'" | grep -F "versionCode='$CODE'" | grep -F "versionName='$V'"
+          grep '^package:' badging.txt | grep -F "name='com.rdx.vpn.beta'" | grep -F "versionCode='$CODE'" | grep -F "versionName='$V'"
+          grep -Fx "application-label:'RDX VPN Beta'" badging.txt
+          grep -Fx "application-label-fa:'RDX VPN Beta'" badging.txt
+          grep '^launchable-activity:' badging.txt | grep -F "label='RDX VPN Beta'"
           grep -E "^native-code:[[:space:]]+'arm64-v8a'[[:space:]]*$" badging.txt
           test "$CODE" -gt 95
           (cd dist && sha256sum *.apk > SHA256SUMS-android.txt && sha256sum -c SHA256SUMS-android.txt)
@@ -175,28 +189,4 @@ jobs:
         run: shred -u release.keystore keystore.properties 2>/dev/null || rm -f release.keystore keystore.properties
 
       - uses: actions/upload-artifact@v7
-        with: { name: android-apks, path: dist/*, retention-days: 30 }
-
-      - name: Publish only as a new prerelease
-        if: ${{ inputs.publish_release == 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.v.outputs.name }}
-          CODE: ${{ steps.v.outputs.code }}
-        run: |
-          set -euo pipefail
-          tag="v$V"
-          repo="$GITHUB_REPOSITORY"
-          before=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
-          existing=$(git ls-remote --tags origin "refs/tags/$tag" | cut -f1)
-          [[ -z "$existing" || "$existing" == "$GITHUB_SHA" ]]
-          if gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
-            echo '::error::Existing release; increment the beta instead of overwriting.'; exit 1
-          fi
-          test -s "docs/releases/$V.fa.md"
-          cp "docs/releases/$V.fa.md" notes.md
-          printf '\n<!-- rdx-version-code: %s -->\n' "$CODE" >> notes.md
-          gh release create "$tag" dist/* --repo "$repo" --target "$GITHUB_SHA" --prerelease --latest=false --title "RDX VPN™ $V" --notes-file notes.md
-          test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "$before"
-          gh release view "$tag" -R "$repo" --json isDraft,isPrerelease,assets --jq '.isPrerelease and (.isDraft|not) and (.assets|length == 2)' | grep -Fx true
+        with: { name: android-apks, path: dist/*, retention-days: 30, if-no-files-found: error }
