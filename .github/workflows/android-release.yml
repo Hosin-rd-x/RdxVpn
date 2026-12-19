@@ -120,13 +120,33 @@ jobs:
             old_code=$("$BT/aapt2" dump badging "$file" | sed -n "s/^package: name='com.rdx.vpn' versionCode='\([0-9]*\)'.*/\1/p")
             test "$CODE" -gt "$old_code"
           done
+          cat > "$RUNNER_TEMP/Signer.java" <<'JAVA'
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          import java.security.MessageDigest;
+          import java.util.HexFormat;
+          class Signer {
+              public static void main(String[] args) throws Exception {
+                  var result = new ApkVerifier.Builder(new File(args[0])).build().verify();
+                  var certs = result.getSignerCertificates();
+                  if (!result.isVerified() || certs.size() != 1) {
+                      throw new SecurityException("Expected one verified APK signer");
+                  }
+                  System.out.println(HexFormat.of().formatHex(
+                      MessageDigest.getInstance("SHA-256").digest(certs.get(0).getEncoded())));
+              }
+          }
+          JAVA
           cert() {
-            "$SIGNER" verify --print-certs "$1" | awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print $NF }' | sort -u
+            "$SIGNER" verify "$1" >&2 || return 1
+            java -cp "$BT/lib/apksigner.jar" "$RUNNER_TEMP/Signer.java" "$1"
           }
           actual=$(cert "$APK")
-          test -n "$actual"
-          test "$actual" = "$(cert "$BASE")"
-          test "$actual" = "$(cert "$BETA")"
+          stable=$(cert "$BASE")
+          beta=$(cert "$BETA")
+          [[ "$actual" =~ ^[0-9a-f]{64}$ && "$actual" = "$stable" && "$actual" = "$beta" ]] || {
+            echo '::error::APK signing certificate does not match both baselines'; exit 1;
+          }
           printf 'Verified identical signing certificate: %s\n' "$actual"
           ( cd dist && sha256sum RdxVpn-*.apk > SHA256SUMS-android.txt )
 
