@@ -85,49 +85,50 @@ jobs:
           { echo "storeFile=release.keystore"; echo "storePassword=$STORE_PW"
             echo "keyPassword=$KEY_PW"; echo "keyAlias=$ALIAS"; } > keystore.properties
 
-      - name: Unit tests (flags)
-        run: ./gradlew --warning-mode all :app:testReleaseUnitTest --tests 'dev.cluvex.zedsecure.ProfileCountryTest' --tests 'dev.cluvex.zedsecure.BetaLogicTest' --tests 'dev.cluvex.zedsecure.Beta2Test' --tests 'dev.cluvex.zedsecure.Beta3Test' --tests 'dev.cluvex.zedsecure.Beta4Test' --tests 'dev.cluvex.zedsecure.Beta4SniTest' --tests 'dev.cluvex.zedsecure.Beta5Test' --tests 'dev.cluvex.zedsecure.Beta6Test'
+      - name: Unit tests
+        run: ./gradlew --warning-mode all :app:testReleaseUnitTest -PrdxArm64Only=true
 
       - name: Keep the unit test reports
         if: always()
         uses: actions/upload-artifact@v7
         with: { name: unit-test-results, path: app/build/test-results/testReleaseUnitTest/*.xml, retention-days: 14, if-no-files-found: warn }
 
-      - name: Build
-        run: ./gradlew --warning-mode all :app:assembleRelease
+      - name: Build arm64 APK
+        run: ./gradlew --warning-mode all :app:assembleRelease -PrdxArm64Only=true
 
-      - name: Name them for people
+      - name: Verify arm64 identity, signature and upgrade compatibility
+        env:
+          VERSION: ${{ steps.v.outputs.name }}
         run: |
-          set -e
+          set -euo pipefail
           mkdir -p dist
-          V='${{ steps.v.outputs.name }}'
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            src="app/build/outputs/apk/release/app-$abi-release.apk"
-            [ -f "$src" ] || { echo "::error::$src was not built"; exit 1; }
-            cp "$src" "dist/RdxVpn-$V-$abi.apk"
-          done
+          APK="dist/RdxVpn-$VERSION-arm64-v8a.apk"
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "$APK"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          python3 tools/universal-apk.py "dist/RdxVpn-$V-arm64-v8a.apk" /tmp/universal.apk "dist/RdxVpn-$V-armeabi-v7a.apk"
-          "$BT/zipalign" -f -P 16 4 /tmp/universal.apk /tmp/universal-aligned.apk
-          STORE_PW=$(grep '^storePassword=' keystore.properties | cut -d= -f2-) \
-          KEY_PW=$(grep '^keyPassword=' keystore.properties | cut -d= -f2-) \
-          "$BT/apksigner" sign --ks release.keystore \
-            --ks-key-alias "$(grep '^keyAlias=' keystore.properties | cut -d= -f2-)" \
-            --ks-pass env:STORE_PW --key-pass env:KEY_PW \
-            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false \
-            --out "dist/RdxVpn-$V-universal.apk" /tmp/universal-aligned.apk
-          rm -f /tmp/universal.apk /tmp/universal-aligned.apk
-          for apk in dist/RdxVpn-*.apk; do
-            "$BT/apksigner" verify "$apk"
-            a=$("$BT/apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256' | awk '{print $NF}')
-            b=$("$BT/apksigner" verify --print-certs "dist/RdxVpn-$V-arm64-v8a.apk" | grep -m1 'SHA-256' | awk '{print $NF}')
-            [ "$a" = "$b" ] || { echo "::error::$apk is signed with a different key"; exit 1; }
+          SIGNER="$BT/apksigner"
+          BASE="$RUNNER_TEMP/rdx-stable-baseline.apk"
+          BETA="$RUNNER_TEMP/rdx-beta-baseline.apk"
+          curl -q -fsSL --retry 3 'https://github.com/Hosin-rd-x/RdxVpn/releases/download/v3.8.27/RdxVpn-3.8.27-arm64-v8a.apk' -o "$BASE"
+          curl -q -fsSL --retry 3 'https://github.com/Hosin-rd-x/RdxVpn/releases/download/v3.8.27-beta.6/RdxVpn-3.8.27-beta.6-arm64-v8a.apk' -o "$BETA"
+          printf '%s  %s\n' ba9b65d1cfe721a756a59558522d14c2d3a95e36429a6e7532f8d2b1716e29c3 "$BASE" d232e5df5b6b247edd6cc3c3a8d1fc5b0a85255887b9577f4411b30738b9a4e7 "$BETA" | sha256sum -c -
+          CODE=$(grep '^zedsecure.versionCode=' gradle.properties | cut -d= -f2)
+          "$BT/aapt2" dump badging "$APK" > "$RUNNER_TEMP/rdx-badging.txt"
+          grep -E '^(package:|native-code:)' "$RUNNER_TEMP/rdx-badging.txt"
+          grep -F "package: name='com.rdx.vpn' versionCode='$CODE' versionName='$VERSION'" "$RUNNER_TEMP/rdx-badging.txt"
+          grep -Fx "native-code: 'arm64-v8a'" "$RUNNER_TEMP/rdx-badging.txt"
+          for file in "$BASE" "$BETA"; do
+            old_code=$("$BT/aapt2" dump badging "$file" | sed -n "s/^package: name='com.rdx.vpn' versionCode='\([0-9]*\)'.*/\1/p")
+            test "$CODE" -gt "$old_code"
           done
-          "$BT/aapt2" dump badging "dist/RdxVpn-$V-universal.apk" | grep -q "native-code: 'arm64-v8a' 'armeabi-v7a'" \
-            || { echo "::error::the universal APK does not carry both ARM ABIs"; exit 1; }
+          cert() {
+            "$SIGNER" verify --print-certs "$1" | awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print $NF }' | sort -u
+          }
+          actual=$(cert "$APK")
+          test -n "$actual"
+          test "$actual" = "$(cert "$BASE")"
+          test "$actual" = "$(cert "$BETA")"
+          printf 'Verified identical signing certificate: %s\n' "$actual"
           ( cd dist && sha256sum RdxVpn-*.apk > SHA256SUMS-android.txt )
-          "$JAVA_HOME/bin/keytool" -printcert -jarfile "dist/RdxVpn-$V-arm64-v8a.apk" | grep -E 'Owner|SHA-256' | head -2
-          ls -l dist
 
       - name: Publish every ABI as its own release asset
         if: ${{ inputs.publish_release != 'false' }}

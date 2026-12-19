@@ -133,7 +133,11 @@ android {
         abi {
             isEnable = !buildingBundle
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            if (providers.gradleProperty("rdxArm64Only").orNull == "true") {
+                include("arm64-v8a")
+            } else {
+                include("arm64-v8a", "armeabi-v7a", "x86_64")
+            }
             isUniversalApk = false
         }
     }
