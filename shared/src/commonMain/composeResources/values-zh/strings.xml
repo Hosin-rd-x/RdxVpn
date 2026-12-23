@@ -1138,6 +1138,7 @@
     <string name="nav_style_full">全宽</string>
     <string name="nav_style_underline">下划线</string>
     <string name="nav_style_minimal">极简</string>
+    <string name="nav_style_ios_glass">iOS 玻璃</string>
 
     <string name="ikev2_secret_stored">已保存。留空即保持不变，输入新值则替换。</string>
     <string name="fault_heading_connect">无法连接</string>

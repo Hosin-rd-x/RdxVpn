@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.luminance
 import dev.cluvex.zedsecure.domain.model.AppSettings
 import dev.cluvex.zedsecure.domain.model.CardCornerStyle
 import dev.cluvex.zedsecure.domain.model.ListDensity
+import dev.cluvex.zedsecure.domain.model.NavBarStyle
 import dev.cluvex.zedsecure.domain.model.TrafficCardStyle
 import dev.cluvex.zedsecure.domain.model.TrafficTileSize
 
@@ -115,6 +116,8 @@ fun AppSettings.resetPersonalization(): AppSettings = copy(
     customServerActiveColor = null,
 
     themeProfileId = null,
+    navBarStyle = if (themeProfileId == IOS_GLASS_PROFILE_ID && navBarStyle == NavBarStyle.IosGlass)
+        NavBarStyle.ExpressivePill else navBarStyle,
     cardCornerStyle = CardCornerStyle.Rounded,
     listDensity = ListDensity.Comfortable,
     showServerPing = true,

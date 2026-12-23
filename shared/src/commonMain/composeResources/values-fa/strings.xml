@@ -1144,6 +1144,7 @@
     <string name="nav_style_full">تمام‌عرض</string>
     <string name="nav_style_underline">زیرخط</string>
     <string name="nav_style_minimal">مینیمال</string>
+    <string name="nav_style_ios_glass">شیشه‌ای آیفون</string>
 
     <string name="ikev2_secret_stored">از قبل ذخیره شده. خالی بگذارید تا همان بماند، یا مقدار تازه بنویسید تا جایگزین شود.</string>
     <string name="fault_heading_connect">وصل نشد</string>

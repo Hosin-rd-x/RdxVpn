@@ -1006,6 +1006,7 @@ private fun UiPage(
                     NavBarStyle.FullBar to stringResource(Res.string.nav_style_full),
                     NavBarStyle.Underline to stringResource(Res.string.nav_style_underline),
                     NavBarStyle.Minimal to stringResource(Res.string.nav_style_minimal),
+                    NavBarStyle.IosGlass to stringResource(Res.string.nav_style_ios_glass),
                 ),
                 selected = s.navBarStyle,
                 onSelected = { v -> onUpdate { it.copy(navBarStyle = v) } },

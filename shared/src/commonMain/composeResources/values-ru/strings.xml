@@ -1138,6 +1138,7 @@
     <string name="nav_style_full">Во всю ширину</string>
     <string name="nav_style_underline">Подчёркивание</string>
     <string name="nav_style_minimal">Минимализм</string>
+    <string name="nav_style_ios_glass">Стекло iOS</string>
 
     <string name="ikev2_secret_stored">Уже сохранено. Оставьте пустым, чтобы сохранить, или введите новое значение для замены.</string>
     <string name="fault_heading_connect">Не удалось подключиться</string>

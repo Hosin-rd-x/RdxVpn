@@ -2,6 +2,8 @@ package dev.cluvex.zedsecure.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import dev.cluvex.zedsecure.domain.model.AppSettings
+import dev.cluvex.zedsecure.domain.model.CardCornerStyle
+import dev.cluvex.zedsecure.domain.model.NavBarStyle
 
 data class ThemeProfile(
     val id: String,
@@ -26,7 +28,26 @@ data class ThemeProfile(
         get() = listOf(Color(connect), Color(download), Color(upload))
 }
 
+internal const val IOS_GLASS_PROFILE_ID = "ios_glass"
+
 val ThemeProfiles: List<ThemeProfile> = listOf(
+    ThemeProfile(
+        id = IOS_GLASS_PROFILE_ID,
+        name = "iOS Glass",
+        accentIndex = 1,
+        amoled = true,
+        download = 0xFF8CC8FF,
+        upload = 0xFF8BE5CF,
+        downloadTile = 0xFF15263B,
+        uploadTile = 0xFF162E31,
+        connect = 0xFF2984F3,
+        connected = 0xFF2F946C,
+        tapHint = 0xFFABD4FF,
+        serverCard = 0xFF1C1C1E,
+        serverActive = 0xFF2984F3,
+        configCard = 0xFF252529,
+        configCardText = 0xFFF2F2F7,
+    ),
     ThemeProfile(
         id = "aurora",
         name = "Aurora",
@@ -235,4 +256,14 @@ fun AppSettings.applyThemeProfile(profile: ThemeProfile): AppSettings = copy(
     customConfigCardColor = profile.configCard,
     customConfigCardTextColor = profile.configCardText,
     themeProfileId = profile.id,
+    navBarStyle = when {
+        profile.id == IOS_GLASS_PROFILE_ID -> NavBarStyle.IosGlass
+        themeProfileId == IOS_GLASS_PROFILE_ID && navBarStyle == NavBarStyle.IosGlass -> NavBarStyle.ExpressivePill
+        else -> navBarStyle
+    },
+    cardCornerStyle = when {
+        profile.id == IOS_GLASS_PROFILE_ID -> CardCornerStyle.Pill
+        themeProfileId == IOS_GLASS_PROFILE_ID && cardCornerStyle == CardCornerStyle.Pill -> CardCornerStyle.Rounded
+        else -> cardCornerStyle
+    },
 )

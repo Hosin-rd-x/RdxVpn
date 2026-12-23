@@ -89,6 +89,8 @@ enum class NavBarStyle {
     Underline,
 
     Minimal,
+
+    IosGlass,
 }
 
 enum class NotifChip {

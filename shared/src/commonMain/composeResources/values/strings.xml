@@ -1151,6 +1151,7 @@
     <string name="nav_style_full">Full width</string>
     <string name="nav_style_underline">Underline</string>
     <string name="nav_style_minimal">Minimal</string>
+    <string name="nav_style_ios_glass">iOS Glass</string>
 
     <string name="ikev2_secret_stored">Already saved. Leave blank to keep it, or type a new one to replace it.</string>
     <string name="fault_heading_connect">Could not connect</string>

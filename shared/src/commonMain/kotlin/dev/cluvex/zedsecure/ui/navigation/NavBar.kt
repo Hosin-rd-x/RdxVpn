@@ -10,7 +10,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +45,7 @@ import androidx.compose.ui.Modifier
 import dev.cluvex.zedsecure.ui.onboarding.TourTargets
 import dev.cluvex.zedsecure.ui.onboarding.tourTarget
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.cluvex.zedsecure.domain.model.NavBarStyle
@@ -60,6 +65,53 @@ fun ZedNavBar(
         NavBarStyle.FullBar -> MaterialBar(current, onSelect, underline = false)
         NavBarStyle.Underline -> MaterialBar(current, onSelect, underline = true)
         NavBarStyle.Minimal -> MinimalBar(current, onSelect)
+        NavBarStyle.IosGlass -> IosGlassBar(current, onSelect)
+    }
+}
+
+@Composable
+private fun IosGlassBar(current: TopDestination, onSelect: (TopDestination) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.extraLarge
+    Box(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(fraction = 0.92f),
+            shape = shape,
+            color = colors.surfaceContainerHigh.copy(alpha = 0.86f),
+            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.72f)),
+            shadowElevation = 6.dp,
+        ) {
+            Row(
+                modifier = Modifier.selectableGroup().padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TopDestination.entries.forEach { destination ->
+                    val selected = current == destination
+                    val tint = if (selected) colors.primary else colors.onSurfaceVariant
+                    Column(
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                            .tourTarget(TourTargets.nav(destination.name))
+                            .clip(shape)
+                            .background(if (selected) colors.primary.copy(alpha = 0.13f) else androidx.compose.ui.graphics.Color.Transparent)
+                            .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(destination) })
+                            .padding(horizontal = 4.dp, vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    ) {
+                        Icon(painterResource(destination.icon), contentDescription = null,
+                            modifier = Modifier.size(22.dp), tint = tint)
+                        Text(stringResource(destination.labelRes), color = tint,
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
     }
 }
 
